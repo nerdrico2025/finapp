@@ -48,6 +48,8 @@ interface Props {
   transactions: TransactionWithRelations[]
   totalCount: number
   accounts: Account[]
+  /** Contas ocultas: só no filtro, para consultar o histórico delas. */
+  hiddenAccounts: Account[]
   categories: Category[]
   filters: Filters
   totalIncome: number
@@ -60,6 +62,7 @@ export function TransactionsClient({
   transactions,
   totalCount,
   accounts,
+  hiddenAccounts,
   categories,
   filters,
   totalIncome,
@@ -322,6 +325,13 @@ export function TransactionsClient({
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>{a.name}</option>
             ))}
+            {hiddenAccounts.length > 0 && (
+              <optgroup label="Contas ocultas">
+                {hiddenAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </optgroup>
+            )}
           </select>
 
           {(filters.type !== 'all' || filters.categoryId || filters.accountId) && (

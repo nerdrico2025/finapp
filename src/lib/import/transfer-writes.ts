@@ -144,7 +144,7 @@ export type TransferSkipReason =
 
 export const TRANSFER_SKIP_REASON_LABEL: Record<TransferSkipReason, string> = {
   counterpart_unavailable: 'a contraparte escolhida mudou ou foi removida desde a prévia',
-  account_not_in_entity: 'a conta destino está inativa ou não pertence à entidade ativa',
+  account_not_in_entity: 'a conta destino está oculta ou não pertence à entidade ativa',
   same_account: 'a conta destino é a própria conta importada',
 }
 

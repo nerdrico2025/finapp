@@ -12,8 +12,8 @@ import {
   Building2,
   CircleDollarSign,
   ChevronDown,
-  Archive,
-  RotateCcw,
+  EyeOff,
+  Eye,
   Loader2,
   X,
 } from 'lucide-react'
@@ -60,6 +60,7 @@ type ModalState =
   | { type: 'create' }
   | { type: 'edit'; account: Account }
   | { type: 'delete'; account: Account }
+  | { type: 'hide'; account: Account }
 
 export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total }: Props) {
   const [modal, setModal] = useState<ModalState>({ type: 'closed' })
@@ -113,13 +114,18 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
     setUsage(res.usage)
   }
 
+  function openHide(account: Account) {
+    setDeleteError(null)
+    setModal({ type: 'hide', account })
+  }
+
   async function handleDeactivate() {
-    if (modal.type !== 'delete') return
+    if (modal.type !== 'delete' && modal.type !== 'hide') return
     setDeactivating(true)
     const result = await setAccountActive(modal.account.id, false)
     setDeactivating(false)
     if (result.error) { setDeleteError(result.error); return }
-    toast.success('Conta inativada')
+    toast.success('Conta ocultada')
     refreshPage()
   }
 
@@ -132,7 +138,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
       return
     }
     if (result.error) { toast.error(result.error); return }
-    toast.success('Conta reativada')
+    toast.success('Conta reexibida')
     router.refresh()
   }
 
@@ -222,6 +228,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
                           account={account}
                           onEdit={() => setModal({ type: 'edit', account })}
                           onDelete={() => openDelete(account)}
+                          onHide={() => openHide(account)}
                         />
                       ))}
                     </div>
@@ -232,7 +239,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
           </div>
         )}
 
-        {/* Inactive accounts */}
+        {/* Hidden (inactive) accounts */}
         {inactiveAccounts.length > 0 && (
           <section>
             <button
@@ -242,7 +249,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
               className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 text-left"
             >
               <ChevronDown className={cn('w-4 h-4 text-gray-400 transition-transform', collapsed.has('inactive') && '-rotate-90')} />
-              <h2 className="text-sm font-semibold text-gray-500">Contas inativas</h2>
+              <h2 className="text-sm font-semibold text-gray-500">Contas ocultas</h2>
               <span className="text-xs text-gray-400">
                 {inactiveAccounts.length} {inactiveAccounts.length === 1 ? 'conta' : 'contas'}
               </span>
@@ -262,13 +269,14 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
                     <span className="text-sm tabular-nums text-gray-500">{formatCurrency(account.balance)}</span>
                     <button
                       onClick={() => handleReactivate(account)}
+                      title="Voltar a mostrar a conta nas listas e no saldo total"
                       disabled={reactivatingId === account.id}
                       className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-50 disabled:opacity-50"
                     >
                       {reactivatingId === account.id
                         ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        : <RotateCcw className="w-3.5 h-3.5" />}
-                      Reativar
+                        : <Eye className="w-3.5 h-3.5" />}
+                      Reexibir
                     </button>
                   </li>
                 ))}
@@ -312,7 +320,51 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
         </Modal>
       )}
 
-      {/* Delete / deactivate modal */}
+      {/* Hide modal */}
+      {modal.type === 'hide' && (
+        <Modal title="Ocultar conta" onClose={() => setModal({ type: 'closed' })}>
+          <div className="space-y-4">
+            <div className="space-y-2 text-sm text-gray-600">
+              <p>
+                Ocultar <span className="font-semibold text-gray-900">{modal.account.name}</span>?
+              </p>
+              <p>
+                Ela sai da lista de contas, dos seletores de lançamento, transferência e importação e do saldo total.
+                Nada é apagado: as transações continuam em Transações e nos relatórios, e você pode reexibi-la em
+                {' '}<span className="font-medium text-gray-700">Contas ocultas</span>, no fim desta página.
+              </p>
+              {modal.account.balance !== 0 && (
+                <p className="text-amber-700">
+                  O saldo atual ({formatCurrency(modal.account.balance)}) deixa de contar no saldo total.
+                </p>
+              )}
+            </div>
+            {deleteError && (
+              <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+                <p className="text-sm text-red-700">{deleteError}</p>
+              </div>
+            )}
+            <div className="flex gap-3">
+              <button
+                onClick={() => setModal({ type: 'closed' })}
+                className="flex-1 py-2.5 px-4 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleDeactivate}
+                disabled={deactivating}
+                className="flex-1 flex justify-center items-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                {deactivating ? <Loader2 className="w-4 h-4 animate-spin" /> : <EyeOff className="w-4 h-4" />}
+                Ocultar conta
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete / hide modal */}
       {modal.type === 'delete' && (
         <Modal
           title={usage && hasMovement(usage) ? 'Conta com movimentação' : 'Excluir conta'}
@@ -336,8 +388,8 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
                   , por isso não pode ser excluída.
                 </p>
                 <p>
-                  Ao inativar, ela sai das listas, dos seletores de conta e do saldo total. O histórico continua em
-                  Transações e nos relatórios, e você pode reativá-la quando quiser.
+                  Ao ocultar, ela sai das listas, dos seletores de conta e do saldo total. O histórico continua em
+                  Transações e nos relatórios, e você pode reexibi-la quando quiser.
                 </p>
               </div>
             ) : usage ? (
@@ -365,8 +417,8 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
                   disabled={deactivating}
                   className="flex-1 flex justify-center items-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-sm font-medium rounded-lg transition-colors"
                 >
-                  {deactivating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
-                  Inativar conta
+                  {deactivating ? <Loader2 className="w-4 h-4 animate-spin" /> : <EyeOff className="w-4 h-4" />}
+                  Ocultar conta
                 </button>
               ) : usage ? (
                 <button
@@ -391,10 +443,12 @@ function AccountCard({
   account,
   onEdit,
   onDelete,
+  onHide,
 }: {
   account: Account
   onEdit: () => void
   onDelete: () => void
+  onHide: () => void
 }) {
   const isNegative = account.balance < 0
 
@@ -414,12 +468,24 @@ function AccountCard({
         <div className="flex gap-1">
           <button
             onClick={onEdit}
+            title="Editar"
+            aria-label="Editar conta"
             className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
           <button
+            onClick={onHide}
+            title="Ocultar (mantém o histórico)"
+            aria-label="Ocultar conta"
+            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+          >
+            <EyeOff className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={onDelete}
+            title="Excluir"
+            aria-label="Excluir conta"
             className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
