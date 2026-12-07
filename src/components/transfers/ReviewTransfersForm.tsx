@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, ArrowRight, AlertTriangle } from 'lucide-react'
+import { Loader2, ArrowRight, AlertTriangle, CreditCard } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   scanHistoricalTransfers, approveHistoricalTransfers, getOrphanTransfers, setTransferDestination,
-  type HistoricalPairView, type OrphanTransfer,
+  approveCardBillPayments,
+  type HistoricalPairView, type OrphanTransfer, type CardBillView,
 } from '@/lib/actions/transfers'
 import { formatCurrency, formatDate } from '@/lib/utils/format'
 import { cn } from '@/lib/utils/cn'
@@ -31,7 +32,13 @@ export function ReviewTransfersForm({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [orphans, setOrphans] = useState<OrphanTransfer[]>([])
   const [mirrorOrphanCount, setMirrorOrphanCount] = useState(0)
+  const [cardBills, setCardBills] = useState<CardBillView[]>([])
+  /** Cartão escolhido por pagamento de fatura ('' = não converter). */
+  const [billCard, setBillCard] = useState<Record<string, string>>({})
+  const [savingBills, setSavingBills] = useState(false)
   const router = useRouter()
+
+  const cards = accounts.filter(a => a.type === 'credit_card')
 
   const accountName = (id: string) => accounts.find(a => a.id === id)?.name ?? '—'
 
@@ -42,6 +49,8 @@ export function ReviewTransfersForm({
       setSelected(new Set(res.proposals.map(key)))
       setOrphans(orph.orphans)
       setMirrorOrphanCount(orph.mirrorOrphanCount)
+      setCardBills(res.cardBills)
+      setBillCard(Object.fromEntries(res.cardBills.map(b => [b.id, b.cardAccountId ?? ''])))
       setLoading(false)
     })
   }, [])
@@ -70,8 +79,64 @@ export function ReviewTransfersForm({
     onSuccess()
   }
 
+  const billsToConvert = cardBills.filter(b => billCard[b.id])
+
+  async function handleConvertBills() {
+    setSavingBills(true)
+    const res = await approveCardBillPayments(billsToConvert.map(b => ({ id: b.id, cardAccountId: billCard[b.id] })))
+    setSavingBills(false)
+    if (res.error) { toast.error(res.error); return }
+    toast.success(`${res.linked} pagamento${res.linked === 1 ? '' : 's'} de fatura convertido${res.linked === 1 ? '' : 's'} em transferência`
+      + (res.failed > 0 ? ` · ${res.failed} não puderam ser convertidos` : ''))
+    const done = new Set(billsToConvert.map(b => b.id))
+    setCardBills(prev => prev.filter(b => !done.has(b.id)))
+    router.refresh()
+  }
+
   return (
     <div className="space-y-4">
+      {!loading && cardBills.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-gray-500" />
+            <h3 className="text-sm font-semibold text-gray-800">Pagamentos de fatura lançados como despesa</h3>
+            <span className="text-xs text-gray-400">{cardBills.length}</span>
+          </div>
+          <p className="text-xs text-gray-500">
+            Pagar a fatura só move dinheiro da conta para o cartão: o gasto de verdade são as compras feitas no cartão.
+            Convertidos em transferência, deixam de contar como despesa, e o saldo da conta de origem não muda.
+          </p>
+          <div className="max-h-72 overflow-y-auto divide-y divide-gray-100 border border-gray-100 rounded-xl">
+            {cardBills.map(b => (
+              <div key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+                <div className="flex-1 min-w-[12rem] text-sm">
+                  <p className="font-medium text-gray-800 truncate">{b.description ?? 'Pagamento de fatura'}</p>
+                  <p className="text-xs text-gray-500">{formatDate(b.date)} · {accountName(b.accountId)}</p>
+                </div>
+                <span className="text-sm font-semibold tabular-nums text-gray-700">{formatCurrency(b.amount)}</span>
+                <select
+                  aria-label="Cartão de destino"
+                  value={billCard[b.id] ?? ''}
+                  onChange={e => setBillCard(prev => ({ ...prev, [b.id]: e.target.value }))}
+                  className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white"
+                >
+                  <option value="">Não converter</option>
+                  {cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={handleConvertBills}
+            disabled={savingBills || billsToConvert.length === 0}
+            className="w-full flex justify-center items-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-sm font-medium rounded-lg"
+          >
+            {savingBills && <Loader2 className="w-4 h-4 animate-spin" />}
+            Converter {billsToConvert.length} em transferência para o cartão
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="flex flex-col items-center gap-2 py-8">
           <Loader2 className="w-6 h-6 animate-spin text-gray-400" />

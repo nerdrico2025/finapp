@@ -8,7 +8,9 @@ import { getActiveEntityId } from '@/lib/entity'
 import { generateImportHash } from '@/lib/import/import-hash'
 import {
   detectTransfers,
+  findCardBillPayments,
   findHistoricalPairs,
+  normalizeText,
   matchAccountByName,
   planLinkExisting,
   planLinkToAccount,
@@ -41,7 +43,7 @@ async function getContext() {
 }
 
 async function loadAccounts(supabase: SupabaseClient, userId: string, entityId: string | null): Promise<DetectionAccount[]> {
-  let q = supabase.from('accounts').select('id, name').eq('user_id', userId).eq('is_active', true)
+  let q = supabase.from('accounts').select('id, name, type').eq('user_id', userId).eq('is_active', true)
   if (entityId) q = q.eq('entity_id', entityId)
   const { data } = await q
   return (data ?? []) as DetectionAccount[]
@@ -290,10 +292,11 @@ export interface HistoricalPairView {
 export async function scanHistoricalTransfers(): Promise<{
   proposals: HistoricalPairView[]
   ambiguousCount: number
+  cardBills: CardBillView[]
   error: string | null
 }> {
   const ctx = await getContext()
-  if (!ctx) return { proposals: [], ambiguousCount: 0, error: 'Não autenticado' }
+  if (!ctx) return { proposals: [], ambiguousCount: 0, cardBills: [], error: 'Não autenticado' }
   const { supabase, userId, entityId } = ctx
 
   const [accounts, txs] = await Promise.all([
@@ -311,13 +314,72 @@ export async function scanHistoricalTransfers(): Promise<{
     return { id: t.id, accountId: t.account_id, date: t.date, amount: Number(t.amount), description: t.description }
   }
 
+  // Pagamentos de fatura lançados como despesa (Sinal C ou categoria de fatura).
+  const billCategoryTxIds = await loadBillCategoryTxIds(supabase, userId, entityId)
+  const skip = new Set<string>([...ambiguous, ...proposals.flatMap(p => [p.outId, p.inId])])
+  const cardBills = findCardBillPayments(txs.map(toDetectionExisting), accounts, billCategoryTxIds, skip)
+    .map(b => ({ ...view(b.id), cardAccountId: b.cardAccountId }))
+    .sort((a, b) => b.date.localeCompare(a.date))
+
   return {
     proposals: proposals
       .map(p => ({ status: p.status, out: view(p.outId), in: view(p.inId) }))
       .sort((a, b) => b.out.date.localeCompare(a.out.date)),
     ambiguousCount: ambiguous.length,
+    cardBills,
     error: null,
   }
+}
+
+export interface CardBillView {
+  id: string
+  accountId: string
+  date: string
+  amount: number
+  description: string | null
+  /** Cartão sugerido; null quando há vários e a descrição não diz qual. */
+  cardAccountId: string | null
+}
+
+/** Ids das despesas fora de par em categorias de fatura ("Cartão de crédito (fatura)"). */
+async function loadBillCategoryTxIds(
+  supabase: SupabaseClient,
+  userId: string,
+  entityId: string | null,
+): Promise<Set<string>> {
+  const { data: cats } = await supabase.from('categories').select('id, name').eq('user_id', userId).eq('type', 'expense')
+  const billCatIds = (cats ?? [])
+    .filter((c: { name: string }) => /\bfatura\b/.test(normalizeText(c.name)))
+    .map((c: { id: string }) => c.id)
+  if (billCatIds.length === 0) return new Set()
+  const ids = new Set<string>()
+  for (let from = 0; ; from += PAGE) {
+    let q = supabase.from('transactions').select('id').eq('user_id', userId).eq('type', 'expense')
+      .is('transfer_pair_id', null).in('category_id', billCatIds)
+    if (entityId) q = q.eq('entity_id', entityId)
+    const { data, error } = await q.order('id').range(from, from + PAGE - 1)
+    if (error || !data) break
+    data.forEach((r: { id: string }) => ids.add(r.id))
+    if (data.length < PAGE) break
+  }
+  return ids
+}
+
+/** Converte pagamentos de fatura (despesas) em transferências para o cartão escolhido. */
+export async function approveCardBillPayments(
+  items: { id: string; cardAccountId: string }[],
+): Promise<{ linked: number; failed: number; error: string | null }> {
+  const ctx = await getContext()
+  if (!ctx) return { linked: 0, failed: 0, error: 'Não autenticado' }
+
+  let linked = 0
+  let failed = 0
+  for (const it of items) {
+    const { error } = await linkAsTransfer(it.id, { accountId: it.cardAccountId })
+    if (error) failed++
+    else linked++
+  }
+  return { linked, failed, error: null }
 }
 
 /** Aprovação em lote dos pares propostos pela revisão retroativa. */
