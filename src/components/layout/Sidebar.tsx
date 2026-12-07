@@ -9,7 +9,6 @@ import {
   Wallet,
   Tag,
   PieChart,
-  Target,
   Bell,
   BarChart2,
   BarChart3,
@@ -20,7 +19,6 @@ import {
   TrendingUp,
   Users,
   X,
-  Sparkles,
   CalendarRange,
   Zap,
 } from 'lucide-react'
@@ -37,20 +35,39 @@ type NavItem = {
   label: string
   icon: React.ComponentType<{ className?: string; strokeWidth?: number | string }>
   badge?: 'alerts'
+  /** Subitens (só no PF). O item abre o primeiro subitem. */
+  children?: { href: string; label: string; badge?: 'alerts' }[]
 }
 
+// PF: 5 itens que respondem "quanto entrou, para onde foi, como está a saúde".
+// As telas antigas continuam existindo; viraram subitens.
 const PF_NAV: NavItem[] = [
-  { href: '/dashboard',       label: 'Dashboard',       icon: LayoutDashboard },
-  { href: '/transactions',    label: 'Transações',      icon: ArrowLeftRight },
-  { href: '/accounts',        label: 'Contas',          icon: Wallet },
-  { href: '/categories',      label: 'Categorias',      icon: Tag },
-  { href: '/budgets',         label: 'Orçamentos',      icon: PieChart },
-  { href: '/previsao',        label: 'Previsão',        icon: CalendarRange },
-  { href: '/goals',           label: 'Metas',           icon: Target },
-  { href: '/investments',     label: 'Investimentos',   icon: TrendingUp },
-  { href: '/lista-de-sonhos', label: 'Lista de Sonhos', icon: Sparkles },
-  { href: '/alerts',          label: 'Alertas',         icon: Bell, badge: 'alerts' },
-  { href: '/reports',         label: 'Relatórios',      icon: BarChart2 },
+  { href: '/dashboard', label: 'Início', icon: LayoutDashboard },
+  {
+    href: '/transactions', label: 'Transações', icon: ArrowLeftRight,
+    children: [
+      { href: '/transactions', label: 'Lançamentos' },
+      { href: '/categories',   label: 'Categorias' },
+    ],
+  },
+  {
+    href: '/budgets', label: 'Planejar', icon: PieChart, badge: 'alerts',
+    children: [
+      { href: '/budgets',  label: 'Orçamentos' },
+      { href: '/alerts',   label: 'Contas e receitas fixas', badge: 'alerts' },
+      { href: '/previsao', label: 'Previsão' },
+    ],
+  },
+  {
+    href: '/accounts', label: 'Patrimônio', icon: Wallet,
+    children: [
+      { href: '/accounts',        label: 'Contas' },
+      { href: '/investments',     label: 'Investimentos' },
+      { href: '/goals',           label: 'Metas' },
+      { href: '/lista-de-sonhos', label: 'Lista de Sonhos' },
+    ],
+  },
+  { href: '/reports', label: 'Relatórios', icon: BarChart2 },
 ]
 
 const PJ_NAV: NavItem[] = [
@@ -86,6 +103,20 @@ const THEME = {
 function isActive(pathname: string, href: string): boolean {
   if (href === '/transactions') return pathname === '/transactions'
   return pathname === href || pathname.startsWith(href + '/')
+}
+
+function isItemActive(pathname: string, item: NavItem): boolean {
+  if (item.children) return item.children.some(c => isActive(pathname, c.href))
+  return isActive(pathname, item.href)
+}
+
+function AlertBadge({ count }: { count: number }) {
+  if (count <= 0) return null
+  return (
+    <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-amber-500 text-white text-[10px] font-bold rounded-full">
+      {count > 9 ? '9+' : count}
+    </span>
+  )
 }
 
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
@@ -146,28 +177,47 @@ export function Sidebar({ alertCount = 0, isAdmin = false, isOpen = false, onClo
 
       {/* Main nav */}
       <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
-        {navItems.map(({ href, label, icon: Icon, badge }) => {
-          const active = isActive(pathname, href)
+        {navItems.map((item) => {
+          const { href, label, icon: Icon, badge, children } = item
+          const active = isItemActive(pathname, item)
           return (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
-                active ? theme.navActive : theme.linkDefault
+            <div key={href}>
+              <Link
+                href={href}
+                className={cn(
+                  'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                  active ? theme.navActive : theme.linkDefault
+                )}
+              >
+                <Icon
+                  className={cn('w-4.5 h-4.5 shrink-0', active ? theme.iconActive : theme.iconDefault)}
+                  strokeWidth={active ? 2.5 : 2}
+                />
+                <span className="flex-1">{label}</span>
+                {/* No grupo aberto o aviso fica no subitem. */}
+                {badge === 'alerts' && !(children && active) && <AlertBadge count={alertCount} />}
+              </Link>
+              {children && active && (
+                <div className="ml-[22px] mt-0.5 mb-1 border-l border-gray-200 pl-2 space-y-0.5">
+                  {children.map((c) => {
+                    const subActive = isActive(pathname, c.href)
+                    return (
+                      <Link
+                        key={c.href}
+                        href={c.href}
+                        className={cn(
+                          'flex items-center gap-2 px-3 py-1.5 rounded-lg text-[13px] transition-colors',
+                          subActive ? 'text-emerald-700 font-semibold' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
+                        )}
+                      >
+                        <span className="flex-1">{c.label}</span>
+                        {c.badge === 'alerts' && <AlertBadge count={alertCount} />}
+                      </Link>
+                    )
+                  })}
+                </div>
               )}
-            >
-              <Icon
-                className={cn('w-4.5 h-4.5 shrink-0', active ? theme.iconActive : theme.iconDefault)}
-                strokeWidth={active ? 2.5 : 2}
-              />
-              <span className="flex-1">{label}</span>
-              {badge === 'alerts' && alertCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-amber-500 text-white text-[10px] font-bold rounded-full">
-                  {alertCount > 9 ? '9+' : alertCount}
-                </span>
-              )}
-            </Link>
+            </div>
           )
         })}
       </nav>

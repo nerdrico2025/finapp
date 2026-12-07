@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-export const metadata: Metadata = { title: 'Dashboard' }
+export const metadata: Metadata = { title: 'Início' }
 
 import Link from 'next/link'
 import {
@@ -32,6 +32,8 @@ import { cn } from '@/lib/utils/cn'
 import { createClient } from '@/lib/supabase/server'
 import { getActiveEntityId } from '@/lib/entity'
 import { isInflow, isInvestmentType } from '@/lib/transactions/kind'
+import { getMeuMes } from '@/lib/actions/meu-mes'
+import { MeuMes } from './MeuMes'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -83,6 +85,32 @@ export default async function DashboardPage({
   }
 
   const isBusinessEntity = activeEntity?.type === 'business'
+
+  // ── PF: "Meu mês" ─────────────────────────────────────────────────────────
+  if (!isBusinessEntity) {
+    const [meuMes, { data: upcoming }, trades, visible] = await Promise.all([
+      getMeuMes(month, year),
+      getUpcomingAlerts(7),
+      getTrades({ type: 'options' }),
+      getVisibleTradeTypes(),
+    ])
+    const { start, end } = monthRange(month, year)
+    const options = summarizeOptionsPeriod(trades, start, end)
+    return (
+      <div className="space-y-5">
+        {searchParams.notice === 'pj_required' && <PjRequiredNotice />}
+        {meuMes && (
+          <MeuMes
+            data={meuMes}
+            month={month}
+            year={year}
+            upcoming={upcoming ?? []}
+            extra={visible.options && options.totalCount > 0 ? <OptionsBlock summary={options} /> : undefined}
+          />
+        )}
+      </div>
+    )
+  }
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const [
@@ -139,17 +167,7 @@ export default async function DashboardPage({
   return (
     <div className="space-y-6">
       {/* ── PJ-required notice ───────────────────────────────────────────── */}
-      {searchParams.notice === 'pj_required' && (
-        <div className="flex items-start gap-3 bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4">
-          <Building2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-blue-900">Seção exclusiva para empresas (PJ)</p>
-            <p className="text-xs text-blue-700 mt-0.5">
-              Selecione uma entidade empresarial no seletor de contexto da barra lateral para acessar esta seção.
-            </p>
-          </div>
-        </div>
-      )}
+      {searchParams.notice === 'pj_required' && <PjRequiredNotice />}
 
       {/* ── PJ onboarding card ───────────────────────────────────────────── */}
       {showOnboarding && activeEntity && (
@@ -338,6 +356,22 @@ export default async function DashboardPage({
         ) : (
           <GoalsWidget activeGoals={activeGoals} />
         )}
+      </div>
+    </div>
+  )
+}
+
+// ─── PJ-required notice ───────────────────────────────────────────────────────
+
+function PjRequiredNotice() {
+  return (
+    <div className="flex items-start gap-3 bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4">
+      <Building2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+      <div>
+        <p className="text-sm font-semibold text-blue-900">Seção exclusiva para empresas (PJ)</p>
+        <p className="text-xs text-blue-700 mt-0.5">
+          Selecione uma entidade empresarial no seletor de contexto da barra lateral para acessar esta seção.
+        </p>
       </div>
     </div>
   )
