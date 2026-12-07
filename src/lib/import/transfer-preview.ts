@@ -103,8 +103,10 @@ export function previewTransferState(
   detection: TransferDetection | null,
   description: string,
   holder: AccountHolder | null,
+  /** O perfil do banco garante que é dinheiro do próprio titular (ex.: Pix na corretora). */
+  ownTransfer = false,
 ): RowTransferState | null {
-  return fromDetection(detection) ?? (matchesHolder(description, holder) ? holderTransfer() : null)
+  return fromDetection(detection) ?? ((ownTransfer || matchesHolder(description, holder)) ? holderTransfer() : null)
 }
 
 /** "Não é transferência". */
@@ -191,39 +193,48 @@ export function checkedAfterTransferEdit(
 
 // ─── Tipo da linha (Receita / Despesa / Transferência) ────────────────────────
 
-export type RowKind = 'income' | 'expense' | 'transfer'
+export type RowKind = 'income' | 'expense' | 'transfer' | 'investment'
 
 export interface TypedRow {
   type: 'income' | 'expense'
   /** Com sinal: negativo = despesa. */
   amount: number
   transfer?: RowTransferState | null
+  /** Aplicação/Resgate (direção pelo sinal) — não é receita nem despesa. */
+  investment?: boolean
 }
 
 export function rowKind(row: TypedRow): RowKind {
+  if (row.investment) return 'investment'
   return isTransferRow(row.transfer) ? 'transfer' : row.type
 }
 
 /**
- * Patch da linha para a escolha no controle de tipo. Transferência mantém
- * valor e sinal (a direção vem do sinal). Receita/Despesa a partir de
- * transferência desfaz a transferência e volta ao tipo do sinal; se a escolha
- * for o tipo oposto, inverte o sinal (como o botão de antes). O valor absoluto
- * nunca muda. `resetCategory` quando o tipo da categoria deixa de servir.
+ * Patch da linha para a escolha no controle de tipo. Transferência e
+ * Investimento mantêm valor e sinal (a direção vem do sinal). Receita/Despesa
+ * a partir de transferência desfaz a transferência e volta ao tipo do sinal;
+ * se a escolha for o tipo oposto, inverte o sinal (como o botão de antes). O
+ * valor absoluto nunca muda. `resetCategory` quando o tipo da categoria deixa
+ * de servir (ou quando a linha deixa de ter categoria, em Investimento).
  */
 export function applyTypeChoice(row: TypedRow, choice: RowKind): {
   type: 'income' | 'expense'
   amount: number
   transfer: RowTransferState | null
+  investment: boolean
   resetCategory: boolean
 } {
   const current = rowKind(row)
-  if (choice === current) return { type: row.type, amount: row.amount, transfer: row.transfer ?? null, resetCategory: false }
+  if (choice === current) return { type: row.type, amount: row.amount, transfer: row.transfer ?? null, investment: !!row.investment, resetCategory: false }
+  const bySign: 'income' | 'expense' = row.amount < 0 ? 'expense' : 'income'
+  if (choice === 'investment') {
+    const transfer = current === 'transfer' ? clearTransfer(row.transfer) : (row.transfer ?? null)
+    return { type: bySign, amount: row.amount, transfer, investment: true, resetCategory: true }
+  }
   if (choice === 'transfer') {
-    return { type: row.type, amount: row.amount, transfer: markAsTransfer(row.transfer), resetCategory: false }
+    return { type: row.type, amount: row.amount, transfer: markAsTransfer(row.transfer), investment: false, resetCategory: false }
   }
   const transfer = current === 'transfer' ? clearTransfer(row.transfer) : (row.transfer ?? null)
-  const bySign: 'income' | 'expense' = row.amount < 0 ? 'expense' : 'income'
-  if (choice === bySign) return { type: bySign, amount: row.amount, transfer, resetCategory: row.type !== bySign }
-  return { type: choice, amount: -row.amount, transfer, resetCategory: true }
+  if (choice === bySign) return { type: bySign, amount: row.amount, transfer, investment: false, resetCategory: row.type !== bySign || current === 'investment' }
+  return { type: choice, amount: -row.amount, transfer, investment: false, resetCategory: true }
 }

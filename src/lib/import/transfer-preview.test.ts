@@ -121,9 +121,9 @@ describe('applyTypeChoice', () => {
 
   it('Receita ↔ Despesa sem transferência: inverte como o botão de antes', () => {
     expect(applyTypeChoice({ type: 'expense', amount: -80, transfer: null }, 'income'))
-      .toEqual({ type: 'income', amount: 80, transfer: null, resetCategory: true })
+      .toEqual({ type: 'income', amount: 80, transfer: null, investment: false, resetCategory: true })
     expect(applyTypeChoice({ type: 'expense', amount: -80, transfer: null }, 'expense'))
-      .toEqual({ type: 'expense', amount: -80, transfer: null, resetCategory: false })
+      .toEqual({ type: 'expense', amount: -80, transfer: null, investment: false, resetCategory: false })
   })
 })
 
@@ -151,5 +151,32 @@ describe('fixture sicredi-extrato.csv com titular fictício', () => {
     }
     const others = rows.map((r, k) => ({ r, t: states[k] })).filter(x => !/titular exemplo/i.test(x.r.description))
     expect(others.every(x => x.t === null)).toBe(true)
+  })
+})
+
+describe('applyTypeChoice — Investimento', () => {
+  it('mantém valor e sinal, desfaz transferência e limpa a categoria', () => {
+    const p = applyTypeChoice({ type: 'expense', amount: -7997.86, transfer: markAsTransfer(null) }, 'investment')
+    expect(p).toMatchObject({ type: 'expense', amount: -7997.86, investment: true, resetCategory: true })
+    expect(isTransferRow(p.transfer)).toBe(false)
+    expect(rowKind({ type: 'expense', amount: -7997.86, investment: true })).toBe('investment')
+  })
+
+  it('de Investimento para Receita/Despesa do sinal: volta ao tipo e pede categoria nova', () => {
+    const p = applyTypeChoice({ type: 'income', amount: 1347.35, investment: true }, 'income')
+    expect(p).toEqual({ type: 'income', amount: 1347.35, transfer: null, investment: false, resetCategory: true })
+  })
+
+  it('de Investimento para Transferência', () => {
+    const p = applyTypeChoice({ type: 'expense', amount: -100, investment: true }, 'transfer')
+    expect(p.investment).toBe(false)
+    expect(isTransferRow(p.transfer)).toBe(true)
+  })
+})
+
+describe('previewTransferState — transferência própria pelo perfil do banco', () => {
+  it('sem detecção e sem nome do titular, o perfil ainda marca como transferência', () => {
+    expect(previewTransferState(null, 'ENVIO TRANSFERÊNCIA - FULANO D TAL', { fullName: 'Fulano de Tal' })).toBeNull()
+    expect(isTransferRow(previewTransferState(null, 'ENVIO TRANSFERÊNCIA - FULANO D TAL', { fullName: 'Fulano de Tal' }, true))).toBe(true)
   })
 })

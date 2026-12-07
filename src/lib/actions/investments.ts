@@ -3,14 +3,14 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getActiveEntityId } from '@/lib/entity'
-import type { Account } from '@/types'
+import type { Account, TransactionType } from '@/types'
 
 export interface InvestmentTransaction {
   id: string
   date: string
   description: string | null
   amount: number
-  type: 'income' | 'expense' | 'transfer'
+  type: TransactionType
   account_id: string
   account_name: string
   category_name: string | null
@@ -69,7 +69,7 @@ export async function getInvestmentData(limit = 20): Promise<InvestmentData> {
       date: tx.date,
       description: tx.description,
       amount: tx.amount,
-      type: tx.type as 'income' | 'expense' | 'transfer',
+      type: tx.type as TransactionType,
       account_id: tx.account_id,
       account_name: account?.name ?? '',
       category_name: cat?.name ?? null,

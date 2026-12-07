@@ -18,6 +18,17 @@ export interface ParsedRow {
   hashSalt?: string
   /** Saldo após o lançamento, quando o extrato traz (só para conferência). */
   balance?: number | null
+  /** Aplicação/Resgate (direção pelo sinal de amount): não é receita nem
+   *  despesa. Preenchido pelo perfil do banco (ex.: Necton, LIQ BOLSA). */
+  investment?: boolean
+  /** Nome da categoria sugerida pelo perfil do banco (ex.: "Rendimentos"). */
+  categoryHint?: string
+  /** O perfil garante que não é transferência entre contas próprias. */
+  noTransfer?: boolean
+  /** O perfil garante que é transferência entre contas do próprio titular
+   *  (corretora só movimenta para contas do mesmo CPF), mesmo sem o nome
+   *  completo na descrição ("RAFAEL S CRUZ"). */
+  ownTransfer?: boolean
 }
 
 // ─── PDF heuristics ───────────────────────────────────────────────────────────

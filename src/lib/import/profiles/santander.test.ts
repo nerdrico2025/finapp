@@ -69,3 +69,11 @@ describe('parseSantanderCsv — fixture anonimizada', () => {
     expect(r.error).toMatch(/Valor não reconhecido/)
   })
 })
+
+describe('parseSantanderCsv — remuneração', () => {
+  it('"Remuneracao aplicacao automatica" sugere Rendimentos e não é transferência', () => {
+    const rows = parseSantanderCsv(FIXTURE).filter(r => /Remuneracao/.test(r.description))
+    expect(rows).toHaveLength(2)
+    expect(rows.every(r => r.categoryHint === 'Rendimentos' && r.noTransfer && r.type === 'income')).toBe(true)
+  })
+})
