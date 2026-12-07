@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { toast } from 'sonner'
 import {
-  Upload, X, Loader2, AlertTriangle, FileSpreadsheet, FileText, File, ArrowLeftRight,
+  Upload, X, Loader2, AlertTriangle, FileSpreadsheet, FileText, File, ArrowLeftRight, Repeat,
 } from 'lucide-react'
 import { importTransactions, findImportDuplicates, findKnownBankTransactionIds, type CSVRow, type DuplicateMatch } from '@/lib/actions/transactions'
 import { parsePDFAction, type ParsedRow } from '@/lib/actions/import'
@@ -61,6 +61,12 @@ interface EditableRow {
   hashSalt?: string | null
   /** Transferência entre contas próprias (detectada ou escolhida na prévia). */
   transfer?: RowTransferState | null
+  /** Aplicação/Resgate (direção pelo sinal): não é receita nem despesa, sem categoria. */
+  investment?: boolean
+  /** O perfil do banco garante que não é transferência (ex.: remuneração da conta). */
+  noTransfer?: boolean
+  /** O perfil do banco garante que é transferência do próprio titular (ver ParsedRow). */
+  ownTransfer?: boolean
 }
 
 interface ImportResult {
@@ -117,17 +123,23 @@ const NEW_ACCOUNT_OPTION = '__new_account__'
 
 // ─── Parsed → Editable conversion ────────────────────────────────────────────
 
-function parsedToEditable(parsed: ParsedRow[]): EditableRow[] {
+function parsedToEditable(parsed: ParsedRow[], categories: Category[] = []): EditableRow[] {
   return parsed.map(r => {
     const isBalanceRow = BALANCE_ROW_RE.test(r.description ?? '')
+    const hinted = r.categoryHint && !r.investment
+      ? categories.find(c => c.type === r.type && c.name.toLowerCase() === r.categoryHint!.toLowerCase())
+      : undefined
     return {
       date: r.date,
       description: r.description,
       amount: r.amount,
       type: r.type as 'income' | 'expense',
-      categoryId: null,
-      source: null,
+      categoryId: hinted?.id ?? null,
+      source: hinted ? 'auto' as const : null,
       confidence: null,
+      investment: !!r.investment,
+      noTransfer: !!r.noTransfer,
+      ownTransfer: !!r.ownTransfer,
       checked: !r.error && !r.warning && !isBalanceRow,
       error: r.error,
       warning: r.warning,
@@ -305,6 +317,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         ...r,
         type: patch.type,
         amount: patch.amount,
+        investment: patch.investment,
         transfer,
         checked: transfer && transfer !== r.transfer ? checkedAfterTransferEdit(r, r.transfer, transfer) : r.checked,
         ...(patch.resetCategory ? { categoryId: null, source: null, confidence: null } : {}),
@@ -504,7 +517,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     }
 
     setAutoSkippedCount(skippedKnown)
-    const parsed = parsedToEditable(filteredParsed)
+    const parsed = parsedToEditable(filteredParsed, catsRef.current)
     setEditableRows(parsed)
     setStep('preview')
     runAiSuggestions(parsed)
@@ -512,7 +525,8 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   }
 
   async function runAiSuggestions(rows: EditableRow[]) {
-    const toSuggest = rows.map((r, i) => ({ i, r })).filter(({ r }) => !r.error && (r.checked || !!r.warning))
+    // Investimento não tem categoria; categoria já dada pelo perfil do banco não é sobrescrita.
+    const toSuggest = rows.map((r, i) => ({ i, r })).filter(({ r }) => !r.error && !r.investment && !r.categoryId && (r.checked || !!r.warning))
     setAiUnavailable(null)
     if (toSuggest.length === 0) return
     setSuggestingAi(true)
@@ -533,6 +547,8 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           for (const item of results) {
             if (!item) continue
             const { idx, s } = item
+            // O usuário pode ter mudado a linha para Investimento enquanto a IA rodava.
+            if (next[idx].investment) continue
             const merged = mergeSuggestionIntoRow(next[idx], s)
             next[idx] = { ...next[idx], categoryId: merged.categoryId, source: merged.source, confidence: merged.confidence }
           }
@@ -554,7 +570,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   async function runTransferDetection(rows: EditableRow[], accountId: string): Promise<EditableRow[]> {
     const valid = rows
       .map((r, i) => ({ i, r }))
-      .filter(({ r }) => !r.error && r.date)
+      .filter(({ r }) => !r.error && r.date && !r.investment && !r.noTransfer)
     if (valid.length === 0 || !accountId) return rows
     setCheckingTransfers(true)
     try {
@@ -572,7 +588,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       const holder = await holderPromise
       const detected = new Map<number, RowTransferState | null>()
       // Sinais A/B primeiro; o sinal "titular" só nas linhas sem outro resultado.
-      valid.forEach(({ i, r }, k) => detected.set(i, previewTransferState(dets[k], r.description, holder)))
+      valid.forEach(({ i, r }, k) => detected.set(i, previewTransferState(dets[k], r.description, holder, !!r.ownTransfer)))
 
       const apply = (list: EditableRow[]) => list.map((r, i) => {
         if (!detected.has(i) || r.transfer?.manual) return r
@@ -667,8 +683,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         description: r.description,
         amount: r.type === 'expense' ? -Math.abs(r.amount) : Math.abs(r.amount),
         account_id: selectedAccount,
-        category_id: transfer ? null : (r.categoryId ?? null),
-        category_source: !transfer && r.categoryId ? r.source : null,
+        category_id: transfer || r.investment ? null : (r.categoryId ?? null),
+        category_source: !transfer && !r.investment && r.categoryId ? r.source : null,
+        investment: !!r.investment,
         bank_transaction_id: r.bankTransactionId ?? null,
         hash_salt: r.hashSalt ?? null,
         transfer,
@@ -682,7 +699,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     // e aprender com um palpite fraco poderia propagar um erro para futuras
     // transações parecidas.
     for (const r of toImport) {
-      if (importActionOf(r.transfer)) continue
+      if (importActionOf(r.transfer) || r.investment) continue
       if (r.categoryId && r.description && r.confidence !== 'low') {
         learnRule(r.description, r.categoryId, entityId).catch(() => {})
       }
@@ -716,6 +733,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   const ambiguousCount = editableRows.filter(r => !r.error && r.transfer?.status === 'ambiguous').length
   const unassignedCount = editableRows.filter(r => !r.error && needsDestination(r.transfer)).length
   const otherAccounts = accounts.filter(a => a.id !== selectedAccount)
+  /** Aplicação/Resgate só aparece no tipo da linha quando a conta de destino é de investimento. */
+  const selectedIsInvestment = accounts.find(a => a.id === selectedAccount)?.type === 'investment'
+  const investmentCount = editableRows.filter(r => !r.error && r.investment).length
   const accountName = (id: string | null) => accounts.find(a => a.id === id)?.name ?? '—'
 
   // ── Result ──────────────────────────────────────────────────────────────────
@@ -1005,6 +1025,15 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
             </div>
           ))}
 
+          {investmentCount > 0 && (
+            <div className="mb-3 flex items-start gap-2 rounded-lg bg-violet-50 border border-violet-200 px-3 py-2">
+              <Repeat className="w-4 h-4 text-violet-600 shrink-0 mt-0.5" />
+              <p className="text-xs text-violet-800">
+                {investmentCount} movimentaç{investmentCount > 1 ? 'ões' : 'ão'} de investimento (Aplicação/Resgate): compra e venda de ativos, aplicação e resgate mexem no saldo da conta, mas não entram como receita nem despesa. O lucro ou prejuízo das operações fica em Investimentos → Operações.
+              </p>
+            </div>
+          )}
+
           {balanceCheck && (balanceCheck.ok ? (
             <p className="mb-3 text-xs text-gray-500">
               Saldo do extrato fecha: abertura {formatCurrency(balanceCheck.openingBalance ?? 0)} → final {formatCurrency(balanceCheck.closingBalance ?? 0)}.
@@ -1192,7 +1221,11 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
 
                       {/* Category */}
                       <td className="px-2 py-1.5">
-                        {isTransferRow(row.transfer) && !row.error ? (
+                        {row.investment && !row.error ? (
+                          <span className="text-gray-400 italic" title="Não é receita nem despesa: o resultado fica em Investimentos → Operações">
+                            {row.amount < 0 ? 'Aplicação' : 'Resgate'}
+                          </span>
+                        ) : isTransferRow(row.transfer) && !row.error ? (
                           <span className="text-gray-400 italic">Transferência</span>
                         ) : suggestingAi && !row.categoryId && !row.error ? (
                           <div className="h-4 w-28 bg-amber-100 rounded animate-pulse" />
@@ -1253,10 +1286,14 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                           value={rowKind(row)}
                           onChange={e => chooseRowKind(i, e.target.value as RowKind)}
                           disabled={!!row.error}
-                          title={isTransferRow(row.transfer) ? (row.amount < 0 ? 'Transferência de saída' : 'Transferência de entrada') : undefined}
+                          title={row.investment
+                            ? (row.amount < 0 ? 'Aplicação: dinheiro sai do caixa para um ativo. Não é despesa.' : 'Resgate: dinheiro volta do ativo para o caixa. Não é receita.')
+                            : isTransferRow(row.transfer) ? (row.amount < 0 ? 'Transferência de saída' : 'Transferência de entrada') : undefined}
                           className={cn(
                             'w-full px-1 py-0.5 rounded-full text-xs font-medium text-center border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-400 disabled:cursor-default',
-                            isTransferRow(row.transfer)
+                            row.investment
+                              ? 'bg-violet-100 text-violet-700'
+                              : isTransferRow(row.transfer)
                               ? 'bg-sky-100 text-sky-700'
                               : row.type === 'income'
                                 ? 'bg-emerald-100 text-emerald-700'
@@ -1266,6 +1303,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                           <option value="income">Receita</option>
                           <option value="expense">Despesa</option>
                           <option value="transfer">{row.amount < 0 ? 'Transf. ↗' : 'Transf. ↙'}</option>
+                          {(row.investment || selectedIsInvestment) && (
+                            <option value="investment">{row.amount < 0 ? 'Aplicação' : 'Resgate'}</option>
+                          )}
                         </select>
                       </td>
 

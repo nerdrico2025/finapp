@@ -19,6 +19,7 @@ import {
   type ScoreInput,
 } from '@/lib/duplicate-detection'
 import type { TransactionType, TransactionStatus, CategorySource, TransferStatus } from '@/types'
+import { investmentTypeFor } from '@/lib/transactions/kind'
 
 export type { DuplicateMatch } from '@/lib/duplicate-detection'
 
@@ -67,6 +68,8 @@ export interface CSVRow {
   hash_salt?: string | null
   /** Linha marcada como transferência na prévia (ver transfer-detection). */
   transfer?: ImportTransferAction | null
+  /** Aplicação (amount < 0) ou Resgate (amount > 0) — ver lib/transactions/kind. */
+  investment?: boolean
 }
 
 export type TransactionWithRelations = {
@@ -751,7 +754,10 @@ export async function importTransactions(rows: CSVRow[]): Promise<{
 
   for (const row of rows) {
     try {
-      const type: TransactionType = row.amount >= 0 ? 'income' : 'expense'
+      const isInvestment = !!row.investment && !row.transfer
+      const type: TransactionType = isInvestment
+        ? investmentTypeFor(row.amount)
+        : row.amount >= 0 ? 'income' : 'expense'
       const amount = Math.abs(row.amount)
 
       // Camada 1 (alta confiança): re-checa o FITID no momento de salvar —
@@ -841,8 +847,8 @@ export async function importTransactions(rows: CSVRow[]): Promise<{
         user_id: user.id,
         entity_id: entityId,
         account_id: row.account_id,
-        category_id: row.category_id ?? null,
-        category_source: row.category_id ? (row.category_source ?? 'manual') : null,
+        category_id: isInvestment ? null : (row.category_id ?? null),
+        category_source: !isInvestment && row.category_id ? (row.category_source ?? 'manual') : null,
         bank_transaction_id: row.bank_transaction_id ?? null,
         type,
         amount,

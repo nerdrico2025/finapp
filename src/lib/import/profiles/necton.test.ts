@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import * as XLSX from 'xlsx'
-import { detectNectonWorkbook, parseNectonWorkbook, cellToIsoDate, NECTON_ID_PREFIX, NECTON_PROVISIONED_WARNING, type Workbook } from './necton'
+import {
+  detectNectonWorkbook, parseNectonWorkbook, cellToIsoDate, classifyNectonMovement,
+  NECTON_ID_PREFIX, NECTON_PROVISIONED_WARNING, RENDIMENTOS_CATEGORY, type Workbook,
+} from './necton'
 import { checkBalanceChain } from './sicredi'
 
 /** Serial do Excel para yyyy-mm-dd (sistema 1900). */
@@ -96,5 +99,56 @@ describe('parseNectonWorkbook', () => {
     ]))
     expect(detectNectonWorkbook(sheets)).toBe(true)
     expect(parseNectonWorkbook(sheets).map(r => r.date)).toEqual(rows.map(r => r.date))
+  })
+})
+
+describe('classifyNectonMovement', () => {
+  it('liquidação de bolsa, margem e renda fixa são Aplicação/Resgate', () => {
+    for (const d of [
+      'LIQ BOLSA (Operacoes)- Pregão:26/10/2026',
+      'LIQ BOLSA (DEBITO MARGEM EM DINHEIRO DEPOSITO)',
+      'LIQ BOLSA (CREDITO MARGEM EM DINHEIRO RETIRADA)',
+      'APLICAÇÃO CDB BANCO BTG PACTUAL',
+      'RESGATE TESOURO SELIC 2029',
+      'COMPRA FUNDO XYZ',
+    ]) expect(classifyNectonMovement(d)).toBe('investment')
+  })
+
+  it('remuneração, dividendos e JCP são rendimento — mesmo com "resgate" na descrição', () => {
+    for (const d of [
+      'CONTA REMUNERADA - RESGATE REMUNERAÇÃO - BANCO BTG PACTUAL S.A.',
+      'Saldo Final + Rendimento Provisionado de Saldo Remunerado',
+      'DIVIDENDOS ITSA4',
+      'JUROS S/CAPITAL BBAS3',
+    ]) expect(classifyNectonMovement(d)).toBe('yield')
+  })
+
+  it('Pix e TED são transferência do próprio titular, mesmo com nome abreviado', () => {
+    expect(classifyNectonMovement('TRANSFERÊNCIA A CRÉDITO VIA PIX - FULANO DE TAL')).toBe('own-transfer')
+    expect(classifyNectonMovement('ENVIO TRANSFERÊNCIA - FULANO D TAL')).toBe('own-transfer')
+    expect(classifyNectonMovement('TAXA DE CUSTODIA')).toBe('other')
+  })
+})
+
+describe('parseNectonWorkbook — classificação', () => {
+  const rows = parseNectonWorkbook(WB)
+  const by = (re: RegExp) => rows.filter(r => re.test(r.description))
+
+  it('LIQ BOLSA vira investimento, fora da detecção de transferência', () => {
+    const liq = by(/^LIQ BOLSA/)
+    expect(liq).toHaveLength(4)
+    expect(liq.every(r => r.investment && r.noTransfer && !r.categoryHint)).toBe(true)
+  })
+
+  it('remuneração entra como receita em Rendimentos e nunca como transferência', () => {
+    const rem = by(/CONTA REMUNERADA|Rendimento Provisionado/)
+    expect(rem).toHaveLength(2)
+    expect(rem.every(r => r.type === 'income' && r.categoryHint === RENDIMENTOS_CATEGORY && r.noTransfer && !r.investment)).toBe(true)
+  })
+
+  it('Pix do titular vem marcado como transferência própria (conta destino escolhida na prévia)', () => {
+    const pix = by(/PIX|ENVIO TRANSFER/)
+    expect(pix).toHaveLength(4)
+    expect(pix.every(r => r.ownTransfer && !r.investment && !r.noTransfer && !r.categoryHint)).toBe(true)
   })
 })

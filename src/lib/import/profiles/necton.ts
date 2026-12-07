@@ -18,6 +18,12 @@
  *   - "Saldo Anterior" é pulado; "Saldo Final + Rendimento Provisionado" é um
  *     rendimento ainda não creditado: entra desmarcado, com aviso.
  *   - Arquivo do mais antigo para o mais recente.
+ *   - Classificação (ver classifyNectonMovement): liquidação de bolsa
+ *     (compra/venda de ações, opções, ETF), margem, aplicação/resgate de
+ *     renda fixa e fundos são Aplicação/Resgate — não são receita nem
+ *     despesa. Remuneração da conta, dividendos, JCP e rendimentos são
+ *     receita na categoria "Rendimentos" e nunca transferência (a descrição
+ *     cita "BANCO BTG PACTUAL", que casava com o nome da conta BTG).
  *   - Sem id do lançamento: o id sintético usa a conta, data, valor e saldo
  *     após o lançamento (ver perfil Santander).
  *
@@ -30,6 +36,28 @@ import { normalizeDate, tryParseAmount, normalizeCell, toCents, AMOUNT_NOT_RECOG
 
 export const NECTON_ID_PREFIX = 'necton:'
 export const NECTON_PROVISIONED_WARNING = 'Rendimento provisionado, ainda não creditado na conta'
+
+export const RENDIMENTOS_CATEGORY = 'Rendimentos'
+
+export type NectonMovementKind = 'investment' | 'yield' | 'own-transfer' | 'other'
+
+/** Pix/TED de entrada e saída: a corretora só movimenta para contas do mesmo titular. */
+const OWN_TRANSFER_RE = /^(transfer[eê]ncia a cr[eé]dito|envio transfer[eê]ncia|transfer[eê]ncia enviada|ted\b|pix\b|resgate para conta)/i
+
+const YIELD_RE = /conta remunerada|remunera[cç][aã]o|rendimento|dividend|juros s\/? ?capital|\bjcp\b/i
+const INVESTMENT_RE = /^liq bolsa|margem|\b(aplica[cç][aã]o|resgate|compra|venda)\b|\b(cdb|lci|lca|cri|cra|tesouro|debenture|deb[eê]nture|fundo|fii|etf|coe)\b/i
+
+/**
+ * Natureza da movimentação pela descrição. Rendimento vem antes porque
+ * "CONTA REMUNERADA - RESGATE REMUNERAÇÃO" também cita "resgate".
+ */
+export function classifyNectonMovement(description: string): NectonMovementKind {
+  const d = (description ?? '').normalize('NFC')
+  if (YIELD_RE.test(d)) return 'yield'
+  if (OWN_TRANSFER_RE.test(d)) return 'own-transfer'
+  if (INVESTMENT_RE.test(d)) return 'investment'
+  return 'other'
+}
 
 export type SheetMatrix = unknown[][]
 export type Workbook = Record<string, SheetMatrix>
@@ -129,6 +157,7 @@ export function parseNectonWorkbook(wb: Workbook): ParsedRow[] {
     const bankTransactionId = balance !== null
       ? `${NECTON_ID_PREFIX}${account}:${date}:${toCents(amount)}:${toCents(balance)}`
       : undefined
+    const kind = classifyNectonMovement(description)
     out.push({
       date,
       description: description || 'Movimentação conta investimento',
@@ -139,6 +168,9 @@ export function parseNectonWorkbook(wb: Workbook): ParsedRow[] {
       bankTransactionId,
       hashSalt: bankTransactionId,
       ...(/rendimento provisionado/i.test(description) ? { warning: NECTON_PROVISIONED_WARNING } : {}),
+      ...(kind === 'investment' ? { investment: true, noTransfer: true } : {}),
+      ...(kind === 'own-transfer' ? { ownTransfer: true } : {}),
+      ...(kind === 'yield' && amount > 0 ? { categoryHint: RENDIMENTOS_CATEGORY, noTransfer: true } : {}),
     })
   }
   return out

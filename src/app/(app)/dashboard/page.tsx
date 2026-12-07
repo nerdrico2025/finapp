@@ -31,6 +31,7 @@ import { formatCurrency, formatDate } from '@/lib/utils/format'
 import { cn } from '@/lib/utils/cn'
 import { createClient } from '@/lib/supabase/server'
 import { getActiveEntityId } from '@/lib/entity'
+import { isInflow, isInvestmentType } from '@/lib/transactions/kind'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -321,9 +322,9 @@ export default async function DashboardPage({
 
                   <p className={cn(
                     'text-sm font-semibold tabular-nums shrink-0',
-                    tx.type === 'income' ? 'text-emerald-600' : 'text-red-600'
+                    tx.type === 'income' ? 'text-emerald-600' : isInvestmentType(tx.type) ? 'text-violet-700' : 'text-red-600'
                   )}>
-                    {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
+                    {isInflow(tx.type) ? '+' : '-'}{formatCurrency(tx.amount)}
                   </p>
                 </li>
               ))}

@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Plus, Upload, ChevronLeft, ChevronRight, ChevronDown, Trash2, Pencil,
   ArrowUpCircle, ArrowDownCircle, ArrowLeftRight, X, Link2, Unlink, ListChecks, AlertTriangle, MapPin,
+  Repeat,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate } from '@/lib/utils/format'
 import { deleteTransaction } from '@/lib/actions/transactions'
 import { TransactionForm } from '@/components/forms/TransactionForm'
+import { isInvestmentType, TRANSACTION_TYPE_LABEL } from '@/lib/transactions/kind'
 import { ImportCSVForm } from '@/components/forms/ImportCSVForm'
 import { LinkTransferForm } from '@/components/transfers/LinkTransferForm'
 import { ReviewTransfersForm } from '@/components/transfers/ReviewTransfersForm'
@@ -30,6 +32,8 @@ const TYPE_LABELS: Record<string, string> = {
   income: 'Receitas',
   expense: 'Despesas',
   transfer: 'Transferências',
+  investment_out: 'Aplicações',
+  investment_in: 'Resgates',
 }
 
 interface Filters {
@@ -499,6 +503,8 @@ function TransactionRow({
 }) {
   const isIncome = tx.type === 'income'
   const isTransfer = tx.type === 'transfer'
+  const isInvestment = isInvestmentType(tx.type)
+  const isInvestmentIn = tx.type === 'investment_in'
   // Mirror = incoming transfer (credit side); Primary = outgoing (debit side)
   const isTransferIn = isTransfer && tx.is_mirror
   const otherAccount = isTransfer ? tx.destination_account : null
@@ -510,12 +516,14 @@ function TransactionRow({
       {/* Type icon */}
       <div className={cn(
         'w-8 h-8 rounded-full flex items-center justify-center shrink-0',
-        isIncome ? 'bg-emerald-100' : isTransfer ? 'bg-blue-100' : 'bg-red-100'
+        isIncome ? 'bg-emerald-100' : isTransfer ? 'bg-blue-100' : isInvestment ? 'bg-violet-100' : 'bg-red-100'
       )}>
         {isIncome
           ? <ArrowUpCircle className="w-4 h-4 text-emerald-600" />
           : isTransfer
             ? <ArrowLeftRight className="w-4 h-4 text-blue-600" />
+            : isInvestment
+              ? <Repeat className="w-4 h-4 text-violet-600" />
             : <ArrowDownCircle className="w-4 h-4 text-red-600" />
         }
       </div>
@@ -526,7 +534,7 @@ function TransactionRow({
       {/* Description + meta */}
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-gray-900 truncate">
-          {tx.description ?? (isTransfer ? 'Transferência' : tx.type === 'income' ? 'Receita' : 'Despesa')}
+          {tx.description ?? TRANSACTION_TYPE_LABEL[tx.type]}
         </p>
         <div className="flex items-center gap-2 mt-0.5">
           {isOrphan ? (
@@ -539,6 +547,13 @@ function TransactionRow({
               {isTransferIn
                 ? `← ${otherAccount?.name ?? tx.account?.name ?? 'Transferência'}`
                 : `→ ${otherAccount?.name ?? 'Transferência'}`}
+            </span>
+          ) : isInvestment ? (
+            <span
+              className="text-xs px-1.5 py-0.5 rounded-full font-medium bg-violet-50 text-violet-700"
+              title="Movimentação de investimento: muda o saldo da conta, mas não é receita nem despesa"
+            >
+              {TRANSACTION_TYPE_LABEL[tx.type]}
             </span>
           ) : null}
           {isTransfer && tx.transfer_status === 'pending' ? (
@@ -572,9 +587,9 @@ function TransactionRow({
       {/* Amount */}
       <p className={cn(
         'text-sm font-semibold shrink-0 tabular-nums',
-        isIncome || isTransferIn ? 'text-emerald-600' : isTransfer ? 'text-red-500' : 'text-red-600'
+        isIncome || isTransferIn ? 'text-emerald-600' : isInvestment ? 'text-violet-700' : isTransfer ? 'text-red-500' : 'text-red-600'
       )}>
-        {isIncome || isTransferIn ? '+' : '-'}{formatCurrency(tx.amount)}
+        {isIncome || isTransferIn || isInvestmentIn ? '+' : '-'}{formatCurrency(tx.amount)}
       </p>
 
       {/* Actions */}
@@ -595,7 +610,7 @@ function TransactionRow({
           >
             <Unlink className="w-3.5 h-3.5" />
           </button>
-        ) : !isTransfer ? (
+        ) : !isTransfer && !isInvestment ? (
           <button
             onClick={onLink}
             title="Vincular como transferência"

@@ -128,7 +128,7 @@ export async function getPrevisaoData(month: number, year: number): Promise<Prev
     .eq('user_id', user.id)
     .gte('date', periodStart)
     .lte('date', periodEnd)
-    .neq('type', 'transfer')
+    .in('type', ['income', 'expense'])
   if (entityId) txQ = txQ.eq('entity_id', entityId)
 
   let budgetQ = supabase
@@ -149,7 +149,7 @@ export async function getPrevisaoData(month: number, year: number): Promise<Prev
     .eq('user_id', user.id)
     .gte('date', chartStart)
     .lte('date', chartEnd)
-    .neq('type', 'transfer')
+    .in('type', ['income', 'expense'])
   if (entityId) chartTxQ = chartTxQ.eq('entity_id', entityId)
 
   const [

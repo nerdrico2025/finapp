@@ -17,9 +17,10 @@ import type { Account, Category, CategorySource } from '@/types'
 import type { TransactionWithRelations } from '@/lib/actions/transactions'
 import { accountOptions } from '@/lib/accounts/usage'
 import { useActiveEntityId } from '@/contexts/EntityContext'
+import { isInvestmentType, TRANSACTION_TYPE_LABEL } from '@/lib/transactions/kind'
 
 const transactionSchema = z.object({
-  type: z.enum(['income', 'expense', 'transfer']),
+  type: z.enum(['income', 'expense', 'transfer', 'investment_out', 'investment_in']),
   amount: z.string().min(1, 'Informe o valor'),
   date: z.string().min(1, 'Informe a data'),
   account_id: z.string().min(1, 'Selecione uma conta'),
@@ -39,7 +40,7 @@ interface DuplicateInfo {
 interface TransactionFormProps {
   accounts: Account[]
   categories: Category[]
-  defaultType?: 'income' | 'expense' | 'transfer'
+  defaultType?: 'income' | 'expense' | 'transfer' | 'investment_out' | 'investment_in'
   initialValues?: TransactionWithRelations
   transactionId?: string
   onSuccess: () => void
@@ -105,13 +106,19 @@ export function TransactionForm({
   })
 
   const type = watch('type')
+  const accountId = watch('account_id')
   const entityId = useActiveEntityId()
+  /** Aplicação e Resgate só são oferecidos em conta de investimento (ou na edição de um lançamento desse tipo). */
+  const showInvestmentTypes =
+    accounts.find((a) => a.id === accountId)?.type === 'investment' || isInvestmentType(type)
+  /** Transferência e investimento não têm categoria: não são receita nem despesa. */
+  const hasCategory = type === 'income' || type === 'expense'
   const filteredCategories = categories.filter((c) =>
-    type === 'transfer' ? false : c.type === (type === 'income' ? 'income' : 'expense')
+    !hasCategory ? false : c.type === (type === 'income' ? 'income' : 'expense')
   )
 
   async function triggerSuggest(desc: string) {
-    if (!desc.trim() || type === 'transfer') return
+    if (!desc.trim() || !hasCategory) return
     setSuggesting(true)
     try {
       const s = await suggestCategory(desc, entityId, undefined, filteredCategories as Parameters<typeof suggestCategory>[3])
@@ -146,7 +153,7 @@ export function TransactionForm({
   async function submitForm(data: TransactionFormRaw, force = false) {
     setServerError(null)
 
-    const categoryId = data.category_id || null
+    const categoryId = data.type === 'income' || data.type === 'expense' ? (data.category_id || null) : null
     // Se a categoria salva é a mesma que a sugestão exibida, a fonte é a da
     // sugestão (regra/IA/palavra-chave/auto); qualquer outra coisa — escolha
     // do zero ou troca deliberada da sugestão — conta como 'manual'.
@@ -258,11 +265,19 @@ export function TransactionForm({
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">Tipo</label>
           <div className="flex gap-1.5 p-1 bg-gray-100 rounded-lg">
-            {(['expense', 'income', 'transfer'] as const).map((t) => (
+            {([
+              'expense', 'income', 'transfer',
+              ...(showInvestmentTypes ? (['investment_out', 'investment_in'] as const) : []),
+            ] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setValue('type', t)}
+                title={t === 'investment_out'
+                  ? 'Dinheiro que sai do caixa para um ativo (compra de ação, opção, aplicação em renda fixa). Não é despesa.'
+                  : t === 'investment_in'
+                    ? 'Dinheiro que volta de um ativo para o caixa (venda, resgate). Não é receita.'
+                    : undefined}
                 className={cn(
                   'flex-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors',
                   type === t
@@ -270,11 +285,13 @@ export function TransactionForm({
                       ? 'bg-white text-red-700 shadow-sm'
                       : t === 'income'
                         ? 'bg-white text-emerald-700 shadow-sm'
-                        : 'bg-white text-blue-700 shadow-sm'
+                        : isInvestmentType(t)
+                          ? 'bg-white text-violet-700 shadow-sm'
+                          : 'bg-white text-blue-700 shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
                 )}
               >
-                {t === 'expense' ? '↓ Despesa' : t === 'income' ? '↑ Receita' : '⇄ Transferência'}
+                {t === 'expense' ? '↓ Despesa' : t === 'income' ? '↑ Receita' : t === 'transfer' ? '⇄ Transferência' : t === 'investment_out' ? `→ ${TRANSACTION_TYPE_LABEL[t]}` : `← ${TRANSACTION_TYPE_LABEL[t]}`}
               </button>
             ))}
           </div>
@@ -377,8 +394,17 @@ export function TransactionForm({
           />
         </div>
 
-        {/* Category (not for transfer) */}
-        {type !== 'transfer' && (
+        {isInvestmentType(type) && (
+          <p className="text-xs text-violet-700 bg-violet-50 rounded-lg px-3 py-2">
+            {type === 'investment_out'
+              ? 'Aplicação: o dinheiro sai do caixa da conta e vira ativo. Muda o saldo da conta, mas não entra como despesa.'
+              : 'Resgate: o dinheiro volta do ativo para o caixa da conta. Muda o saldo da conta, mas não entra como receita.'}
+            {' '}O lucro ou prejuízo fica em Investimentos → Operações.
+          </p>
+        )}
+
+        {/* Category (only income/expense) */}
+        {hasCategory && (
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-sm font-medium text-gray-700">Categoria</label>
@@ -451,7 +477,9 @@ export function TransactionForm({
                 ? 'bg-red-600 hover:bg-red-700 disabled:bg-red-400'
                 : type === 'income'
                   ? 'bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400'
-                  : 'bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400'
+                  : isInvestmentType(type)
+                    ? 'bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400'
+                    : 'bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400'
             )}
           >
             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : isEditing ? 'Salvar alterações' : 'Salvar'}

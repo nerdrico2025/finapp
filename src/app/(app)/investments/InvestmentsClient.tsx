@@ -4,7 +4,7 @@ import { useState, useMemo, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   TrendingUp, Upload, ArrowUpCircle, ArrowDownCircle, ArrowLeftRight,
-  X, Calculator, ChevronDown, ChevronUp, RefreshCw,
+  X, Calculator, ChevronDown, ChevronUp, RefreshCw, Repeat,
 } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -21,6 +21,7 @@ import type { VisibleTradeTypes } from '@/lib/options/visible-trade-types'
 import { UpgradeGate } from '@/components/ui/UpgradeGate'
 import type { Account, Category, TradeOperation } from '@/types'
 import type { InvestmentData, HistoryPoint } from '@/lib/actions/investments'
+import { isInvestmentType, TRANSACTION_TYPE_LABEL } from '@/lib/transactions/kind'
 
 interface Props {
   investmentData: InvestmentData
@@ -416,29 +417,35 @@ export function InvestmentsClient({ investmentData, allAccounts, categories, his
                     {transactions.map((tx) => {
                       const isIncome = tx.type === 'income'
                       const isTransfer = tx.type === 'transfer'
+                      const isInvestment = isInvestmentType(tx.type)
                       return (
                         <li key={tx.id} className="flex items-center gap-3 px-5 py-3.5">
                           <div className={cn(
                             'w-8 h-8 rounded-full flex items-center justify-center shrink-0',
-                            isIncome ? 'bg-emerald-100' : isTransfer ? 'bg-blue-100' : 'bg-red-100'
+                            isIncome ? 'bg-emerald-100' : isTransfer ? 'bg-blue-100' : isInvestment ? 'bg-violet-100' : 'bg-red-100'
                           )}>
                             {isIncome
                               ? <ArrowUpCircle className="w-4 h-4 text-emerald-600" />
                               : isTransfer
                                 ? <ArrowLeftRight className="w-4 h-4 text-blue-600" />
+                                : isInvestment
+                                  ? <Repeat className="w-4 h-4 text-violet-600" />
                                 : <ArrowDownCircle className="w-4 h-4 text-red-600" />}
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-gray-900 truncate">
-                              {tx.description ?? tx.category_name ?? (isTransfer ? 'Transferência' : isIncome ? 'Aplicação' : 'Resgate')}
+                              {tx.description ?? tx.category_name ?? (isTransfer ? 'Transferência' : isIncome ? 'Aplicação' : isInvestment ? TRANSACTION_TYPE_LABEL[tx.type] : 'Resgate')}
                             </p>
-                            <p className="text-xs text-gray-400">{formatDate(tx.date)} · {tx.account_name}</p>
+                            <p className="text-xs text-gray-400">
+                              {formatDate(tx.date)} · {tx.account_name}
+                              {isInvestment && <span className="ml-1.5 text-violet-700">· {TRANSACTION_TYPE_LABEL[tx.type]}</span>}
+                            </p>
                           </div>
                           <p className={cn(
                             'text-sm font-semibold tabular-nums shrink-0',
-                            isIncome ? 'text-emerald-600' : isTransfer ? 'text-blue-600' : 'text-red-600'
+                            isIncome ? 'text-emerald-600' : isTransfer ? 'text-blue-600' : isInvestment ? 'text-violet-700' : 'text-red-600'
                           )}>
-                            {isIncome ? '+' : isTransfer ? '' : '-'}{formatCurrency(tx.amount)}
+                            {isIncome || tx.type === 'investment_in' ? '+' : isTransfer ? '' : '-'}{formatCurrency(tx.amount)}
                           </p>
                         </li>
                       )

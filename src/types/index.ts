@@ -181,7 +181,7 @@ export interface Database {
           account_id: string
           category_id: string | null
           category_source: 'manual' | 'rule' | 'ai' | 'keyword' | 'auto' | 'propagated' | null
-          type: 'income' | 'expense' | 'transfer'
+          type: 'income' | 'expense' | 'transfer' | 'investment_out' | 'investment_in'
           amount: number
           description: string | null
           notes: string | null
@@ -207,7 +207,7 @@ export interface Database {
           account_id: string
           category_id?: string | null
           category_source?: 'manual' | 'rule' | 'ai' | 'keyword' | 'auto' | 'propagated' | null
-          type: 'income' | 'expense' | 'transfer'
+          type: 'income' | 'expense' | 'transfer' | 'investment_out' | 'investment_in'
           amount: number
           description?: string | null
           notes?: string | null
@@ -231,7 +231,7 @@ export interface Database {
           account_id?: string
           category_id?: string | null
           category_source?: 'manual' | 'rule' | 'ai' | 'keyword' | 'auto' | 'propagated' | null
-          type?: 'income' | 'expense' | 'transfer'
+          type?: 'income' | 'expense' | 'transfer' | 'investment_out' | 'investment_in'
           amount?: number
           description?: string | null
           notes?: string | null
@@ -644,7 +644,7 @@ export interface Database {
     Enums: {
       account_type: 'checking' | 'savings' | 'credit_card' | 'investment' | 'wallet' | 'other'
       category_type: 'income' | 'expense'
-      transaction_type: 'income' | 'expense' | 'transfer'
+      transaction_type: 'income' | 'expense' | 'transfer' | 'investment_out' | 'investment_in'
       transaction_status: 'pending' | 'completed' | 'cancelled'
       recurrence_frequency: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly'
       alert_type: 'bill_due' | 'budget_exceeded' | 'goal_achieved' | 'low_balance' | 'custom'

@@ -85,6 +85,8 @@ export function parseSantanderCsv(content: string): ParsedRow[] {
       balance,
       bankTransactionId,
       hashSalt: bankTransactionId,
+      // "Remuneracao aplicacao automatica": rendimento da conta, nunca transferência.
+      ...(amount > 0 && /remunera[cç][aã]o/i.test(description) ? { categoryHint: 'Rendimentos', noTransfer: true } : {}),
     }
   })
 }
