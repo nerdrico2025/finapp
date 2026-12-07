@@ -34,6 +34,7 @@ import { detectSicrediCsv, parseSicrediCsv, checkBalanceChain, type BalanceChain
 import { detectSantanderCsv, parseSantanderCsv } from '@/lib/import/profiles/santander'
 import { detectBtgCardCsv, parseBtgCardCsv, btgCardPurchasesTotal } from '@/lib/import/profiles/btg-cartao'
 import { detectNectonWorkbook, parseNectonWorkbook, type Workbook } from '@/lib/import/profiles/necton'
+import { MERCADOPAGO_ID_PREFIX, MERCADOPAGO_PROFILE_NAME } from '@/lib/import/profiles/mercadopago'
 import { collectBankIds, dropKnownBankIds } from '@/lib/import/known-ids'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -476,6 +477,10 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           setParseError(rawParsed[0]?.error ?? 'Nenhuma transação detectada no PDF.')
           setStep('idle'); return
         }
+        if (rawParsed.some(r => r.bankTransactionId?.startsWith(MERCADOPAGO_ID_PREFIX))) {
+          setProfileName(MERCADOPAGO_PROFILE_NAME)
+        }
+        if (rawParsed.some(r => typeof r.balance === 'number')) runBalanceCheck(rawParsed)
         await showPreview(rawParsed)
       }
     } catch (err) {

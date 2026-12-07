@@ -1,5 +1,8 @@
 'use server'
 
+import { extractPdfText } from '@/lib/import/pdf-text'
+import { detectMercadoPagoPdf, parseMercadoPagoPdf } from '@/lib/import/profiles/mercadopago'
+
 export interface ParsedRow {
   date: string
   description: string
@@ -141,20 +144,18 @@ export async function parsePDFAction(formData: FormData): Promise<ParsedRow[]> {
 
   let text: string
   try {
-    // Dynamic import — handle both CJS (.default) and ESM exports
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const pdfModule: any = await import('pdf-parse')
-    const pdfParse: (buf: Buffer) => Promise<{ text: string }> =
-      typeof pdfModule.default === 'function' ? pdfModule.default : pdfModule
-    const result = await pdfParse(buffer)
-    text = result.text
-  } catch {
+    text = await extractPdfText(buffer)
+  } catch (err) {
+    console.error('[parsePDFAction] falha ao ler PDF:', err)
     return [{ date: '', description: 'Erro ao ler PDF', amount: 0, type: 'expense', error: 'PDF ilegível, criptografado ou baseado em imagem.' }]
   }
 
   if (!text.trim()) {
     return [{ date: '', description: '', amount: 0, type: 'expense', error: 'PDF sem texto selecionável. Provavelmente é um PDF escaneado.' }]
   }
+
+  // Perfis reconhecidos pelo layout; os demais vão para a heurística genérica.
+  if (detectMercadoPagoPdf(text)) return parseMercadoPagoPdf(text)
 
   return extractTransactions(text)
 }

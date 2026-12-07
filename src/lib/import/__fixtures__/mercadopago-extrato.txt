@@ -1,0 +1,78 @@
+1/3
+EXTRATO DE CONTA
+Fulano de Tal
+CPF/CNPJ: 00000000000 1 12345678901	Agência: Conta:
+De 01-10-2026 al 31-10-2026	Periodo:
+Saldo inicial: R$ 28,19 Entradas: R$ 21.436,56
+Saidas: R$ -21.454,75
+DETALHE DOS MOVIMENTOS
+Data Descrição ID da operação Valor Saldo
+01-10-2026 Rendimentos 1750871493803 R$ 0,01 R$ 28,20
+02-10-2026 Rendimentos 1750945932967 R$ 0,02 R$ 28,22
+05-10-2026 Rendimentos 1751023033767 R$ 0,01 R$ 28,23
+06-10-2026 Rendimentos 1751108197327 R$ 0,01 R$ 28,24
+07-10-2026 Rendimentos 1751183836252 R$ 0,01 R$ 28,25
+07-10-2026 Dinheiro retirado Emergências 181884377913 R$ 400,00 R$ 428,25
+07-10-2026 Pix enviado Fulano de
+Tal 182899190288 R$ -428,00 R$ 0,25
+10-10-2026 Pix recebido Fulano de
+Tal 182457454797 R$ 1.000,00 R$ 1.000,25
+10-10-2026 Dinheiro reservado
+Emergências 183476738630 R$ -1.000,25 R$ 0,00
+14-10-2026 Pix recebido Fulano de
+Tal 183056719837 R$ 2.600,00 R$ 2.600,00
+Dinheiro reservado Cofrinho
+Saldo final: R$ 10,00
+
+-- 1 of 3 --
+
+2/3
+Data Descrição ID da operação Valor Saldo
+14-10-2026 Mercado Livre 183057096477 R$ -150,00 R$ 2.450,00
+14-10-2026 Dinheiro reservado Economia 184081470128 R$ -2.300,00 R$ 150,00
+14-10-2026 Pix recebido Fulano de
+Tal 184132305736 R$ 7.000,00 R$ 7.150,00
+14-10-2026 Dinheiro reservado Economia 183108496245 R$ -7.000,00 R$ 150,00
+15-10-2026 Rendimentos 1751589486381 R$ 0,05 R$ 150,05
+16-10-2026 Rendimentos 1751684679771 R$ 0,05 R$ 150,10
+19-10-2026 Rendimentos 1751741639208 R$ 0,05 R$ 150,15
+20-10-2026 Rendimentos 1751825232015 R$ 0,05 R$ 150,20
+21-10-2026 Rendimentos 1751904274601 R$ 0,06 R$ 150,26
+22-10-2026 Rendimentos 1751976865327 R$ 0,05 R$ 150,31
+22-10-2026 Pagamento de assinatura
+Meli+ 185535777958 R$ -74,90 R$ 75,41
+23-10-2026 Rendimentos 1752052033325 R$ 0,03 R$ 75,44
+23-10-2026 Dinheiro retirado Economia 185833407284 R$ 600,00 R$ 675,44
+23-10-2026 Pix enviado Fulano de
+Tal 185832773174 R$ -600,00 R$ 75,44
+26-10-2026 Rendimentos 1752124317784 R$ 0,02 R$ 75,46
+26-10-2026 Dinheiro retirado Economia 186177641130 R$ 8.000,00 R$ 8.075,46
+
+-- 2 of 3 --
+
+Data de geração: 06-12-2026
+Você tem alguma dúvida? Conte com o nosso Portal de ajuda para encontrar informações sobre nossos produtos e serviços. Se deseja falar com
+o nosso SAC, ligue para 0800 637 7246. Você precisará de um código de atendimento para nos contatar. Se já nos contatou e precisa de ajuda
+da ouvidoria, ligue para 0800 688 4365 com o protocolo do primeiro atendimento.
+Mercado Pago Instituição de Pagamento Ltda. CNPJ n.º 10.573.521/0001-91. Av. das Nações Unidas, nº 3.003, Bonfim, Osasco SP - CEP 06233-
+903. Encontre nossos canais de consulta em:www.mercadopago.com.br 3/3
+Data Descrição ID da operação Valor Saldo
+26-10-2026 Pix enviado Fulano de
+Tal 186176949416 R$ -7.000,00 R$ 1.075,46
+26-10-2026 Pix enviado Fulano de
+Tal 185133455859 R$ -1.000,00 R$ 75,46
+27-10-2026 Rendimentos 1752209958380 R$ 0,03 R$ 75,49
+28-10-2026 Rendimentos 1752283315585 R$ 0,03 R$ 75,52
+29-10-2026 Rendimentos 1752354039860 R$ 0,03 R$ 75,55
+30-10-2026 Rendimentos 1752429028192 R$ 0,03 R$ 75,58
+31-10-2026 Dinheiro retirado Economia 187134059836 R$ 736,02 R$ 811,60
+31-10-2026 Pix enviado Fulano de
+Tal 186079943943 R$ -811,60 R$ 0,00
+31-10-2026 Dinheiro retirado Emergências 187136002130 R$ 100,00 R$ 100,00
+31-10-2026 Pix recebido FULANO
+DE TAL 187136302110 R$ 1.000,00 R$ 1.100,00
+31-10-2026 Pagamento Beltrana da
+Silva 187136181026 R$ -1.090,00 R$ 10,00
+
+-- 3 of 3 --
+
