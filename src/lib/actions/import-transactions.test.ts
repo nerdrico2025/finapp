@@ -122,7 +122,7 @@ describe('importTransactions — transferência recusada aparece no resumo', () 
     expect(res).toMatchObject({ inserted: 1, transfers: 0 })
     expect(res.transferSkipped).toEqual([{
       date: line.date, description: 'PIX JOAO',
-      reason: 'a conta destino está inativa ou não pertence à entidade ativa',
+      reason: 'a conta destino está oculta ou não pertence à entidade ativa',
     }])
     expect(fake.tables.transactions[0]).toMatchObject({ type: 'expense', category_id: null })
   })

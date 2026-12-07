@@ -322,7 +322,7 @@ export function TransactionForm({
             <option value="">Selecione uma conta</option>
             {accountOpts.map((acc) => (
               <option key={acc.id} value={acc.id}>
-                {acc.name}{acc.inactive ? ' (inativa)' : ''}
+                {acc.name}{acc.inactive ? ' (oculta)' : ''}
               </option>
             ))}
           </select>
@@ -341,7 +341,7 @@ export function TransactionForm({
                 <option value="">Selecione</option>
                 {destinationOpts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
-                    {acc.name}{acc.inactive ? ' (inativa)' : ''}
+                    {acc.name}{acc.inactive ? ' (oculta)' : ''}
                   </option>
                 ))}
               </select>

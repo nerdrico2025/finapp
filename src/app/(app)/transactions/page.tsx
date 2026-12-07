@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 export const metadata: Metadata = { title: 'Transações' }
 
 import { getTransactions, getTransactionSummary } from '@/lib/actions/transactions'
-import { getAccounts } from '@/lib/actions/accounts'
+import { getAccounts, getInactiveAccounts } from '@/lib/actions/accounts'
 import { getCategories } from '@/lib/actions/categories'
 import { TransactionsClient } from './TransactionsClient'
 import type { TransactionType } from '@/types'
@@ -32,8 +32,9 @@ export default async function TransactionsPage({
 
   // Accounts + categories first — the category tree is needed to resolve the
   // two-level (parent + subcategory) filter before querying transactions.
-  const [{ data: accounts }, { data: categories }] = await Promise.all([
+  const [{ data: accounts }, { data: hiddenAccounts }, { data: categories }] = await Promise.all([
     getAccounts(),
+    getInactiveAccounts(),
     getCategories(),
   ])
   const cats = categories ?? []
@@ -65,6 +66,7 @@ export default async function TransactionsPage({
       transactions={transactions ?? []}
       totalCount={count}
       accounts={accounts ?? []}
+      hiddenAccounts={hiddenAccounts ?? []}
       categories={cats}
       filters={{
         month,

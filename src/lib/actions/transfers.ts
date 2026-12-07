@@ -216,7 +216,7 @@ export async function linkAsTransfer(
     if (!free(other)) return { error: 'Contraparte não pode ser vinculada' }
     if (other!.type === tx!.type) return { error: 'As duas transações precisam ter sentidos opostos' }
     const accounts = await loadAccounts(supabase, userId, entityId)
-    if (!accounts.some(a => a.id === other!.account_id)) return { error: 'A conta da contraparte está inativa ou não existe' }
+    if (!accounts.some(a => a.id === other!.account_id)) return { error: 'A conta da contraparte está oculta ou não existe' }
     if (other!.account_id === tx!.account_id) return { error: 'As duas transações precisam ser de contas diferentes' }
     if (Number(other!.amount) !== Number(tx!.amount)) return { error: 'As duas transações precisam ter o mesmo valor' }
     ops = planLinkExisting(

@@ -32,7 +32,7 @@ export function deletionBlockMessage(accountName: string, u: AccountUsage): stri
     incoming > 0 ? plural(incoming, 'transferência recebida de outra conta', 'transferências recebidas de outras contas') : null,
   ].filter(Boolean)
   return `Não é possível excluir "${accountName}": ela tem ${parts.join(' e ')}. ` +
-    'Inative a conta para tirá-la das listas sem perder o histórico.'
+    'Oculte a conta para tirá-la das listas sem perder o histórico.'
 }
 
 export interface AccountOption {

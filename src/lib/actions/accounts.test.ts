@@ -32,7 +32,7 @@ describe('deleteAccount', () => {
     const res = await deleteAccount('nubank')
     expect(res.error).toBe(
       'Não é possível excluir "Nubank": ela tem 2 transações e 1 transferência recebida de outra conta. ' +
-      'Inative a conta para tirá-la das listas sem perder o histórico.',
+      'Oculte a conta para tirá-la das listas sem perder o histórico.',
     )
     expect(fake.tables.accounts.map(a => a.id)).toContain('nubank')
   })

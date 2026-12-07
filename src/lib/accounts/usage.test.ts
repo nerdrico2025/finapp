@@ -11,7 +11,7 @@ describe('deletionBlockMessage', () => {
   it('com transações e transferências recebidas: bloqueia com as quantidades', () => {
     expect(deletionBlockMessage('Nubank', { transactions: 12, incomingTransfers: 3, otherReferences: 0 }))
       .toBe('Não é possível excluir "Nubank": ela tem 12 transações e 3 transferências recebidas de outras contas. ' +
-        'Inative a conta para tirá-la das listas sem perder o histórico.')
+        'Oculte a conta para tirá-la das listas sem perder o histórico.')
   })
 
   it('só como destino de transferência também bloqueia', () => {

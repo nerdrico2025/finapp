@@ -42,8 +42,8 @@ export async function getAccounts() {
 }
 
 /**
- * Contas inativas da entidade ativa — só para a seção "Contas inativas" de
- * /accounts. getAccounts continua trazendo apenas as ativas, que é o que os
+ * Contas ocultas (is_active = false) da entidade ativa — para a seção
+ * "Contas ocultas" de /accounts e o filtro de conta de /transactions. getAccounts continua trazendo apenas as ativas, que é o que os
  * selects de lançamento, transferência e importação usam.
  */
 export async function getInactiveAccounts() {
@@ -253,7 +253,7 @@ export async function deleteAccount(id: string) {
 
   // 23503 (FK): uma transação entrou na conta entre a contagem e a exclusão.
   if (error?.code === '23503') {
-    return { error: `Não é possível excluir "${account.name}": ela passou a ter transações. Inative a conta.` }
+    return { error: `Não é possível excluir "${account.name}": ela passou a ter transações. Oculte a conta.` }
   }
   if (error) return { error: error.message }
 
@@ -309,5 +309,6 @@ export async function setAccountActive(
   revalidatePath('/accounts')
   revalidatePath('/transactions')
   revalidatePath('/dashboard')
+  revalidatePath('/investments')
   return { error: null }
 }
