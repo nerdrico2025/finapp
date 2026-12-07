@@ -135,6 +135,53 @@ export function csvToRaw(content: string): { headers: string[]; rawRows: string[
   return { headers, rawRows }
 }
 
+/**
+ * Lê um CSV inteiro respeitando aspas: campos entre aspas podem conter o
+ * delimitador, quebras de linha (descrições em várias linhas, como no
+ * extrato do Santander) e aspas escapadas (""). Tira o BOM. Devolve um
+ * registro por linha lógica, com os campos sem espaços nas pontas; linhas
+ * totalmente vazias viram [''] e ficam a cargo de quem chama.
+ */
+export function parseCsvRecords(content: string, delimiter = ';'): string[][] {
+  const text = (content ?? '').replace(/^\uFEFF/, '')
+  const records: string[][] = []
+  let record: string[] = []
+  let field = ''
+  let inQuote = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inQuote) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++ }
+        else inQuote = false
+      } else field += ch
+    } else if (ch === '"') inQuote = true
+    else if (ch === delimiter) { record.push(field.trim()); field = '' }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++
+      record.push(field.trim()); records.push(record); record = []; field = ''
+    } else field += ch
+  }
+  if (field !== '' || record.length > 0) { record.push(field.trim()); records.push(record) }
+  return records
+}
+
+/** Minúsculo, sem acento, sem BOM, sem aspas, sem espaços nas pontas. */
+export function normalizeCell(h: unknown): string {
+  return String(h ?? '')
+    .replace(/^\uFEFF/, '')
+    .replace(/['"]/g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+/** Valor em centavos inteiros (para ids sintéticos estáveis). */
+export function toCents(n: number): number {
+  return Math.round(n * 100)
+}
+
 // ─── Mapeamento → linhas ──────────────────────────────────────────────────────
 
 export function applyMapping(headers: string[], rawRows: string[][], mapping: ColumnMapping): ParsedRow[] {

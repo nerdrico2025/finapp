@@ -61,9 +61,9 @@ export interface CSVRow {
   account_id: string
   category_id?: string | null
   category_source?: CategorySource | null
-  /** Id do banco (FITID do OFX/QFX, "sicredi:…") — ver findKnownBankTransactionIds. */
+  /** Id do banco (FITID do OFX/QFX, "sicredi:…", "santander:…", "necton:…", "btg-cartao:…") — ver findKnownBankTransactionIds. */
   bank_transaction_id?: string | null
-  /** Sal do import_hash (só perfil Sicredi) — ver generateImportHash. */
+  /** Sal do import_hash (perfis Sicredi, Santander, Necton e cartão BTG) — ver generateImportHash. */
   hash_salt?: string | null
   /** Linha marcada como transferência na prévia (ver transfer-detection). */
   transfer?: ImportTransferAction | null
