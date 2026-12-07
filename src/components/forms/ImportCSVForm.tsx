@@ -31,6 +31,9 @@ import {
   detectColumns, isMappingValid, csvToRaw, applyMapping, type ColumnMapping,
 } from '@/lib/import/csv'
 import { detectSicrediCsv, parseSicrediCsv, checkBalanceChain, type BalanceChainResult } from '@/lib/import/profiles/sicredi'
+import { detectSantanderCsv, parseSantanderCsv } from '@/lib/import/profiles/santander'
+import { detectBtgCardCsv, parseBtgCardCsv, btgCardPurchasesTotal } from '@/lib/import/profiles/btg-cartao'
+import { detectNectonWorkbook, parseNectonWorkbook, type Workbook } from '@/lib/import/profiles/necton'
 import { collectBankIds, dropKnownBankIds } from '@/lib/import/known-ids'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -54,7 +57,7 @@ interface EditableRow {
   raw: string
   /** Id do banco (FITID do OFX, "sicredi:…") — camada 1 de deduplicação, ver findKnownBankTransactionIds. */
   bankTransactionId?: string | null
-  /** Sal do import_hash — só o perfil Sicredi preenche (ver generateImportHash). */
+  /** Sal do import_hash — só os perfis de banco preenchem (Sicredi, Santander, Necton, cartão BTG) (ver generateImportHash). */
   hashSalt?: string | null
   /** Transferência entre contas próprias (detectada ou escolhida na prévia). */
   transfer?: RowTransferState | null
@@ -244,8 +247,14 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   const [checkingTransfers, setCheckingTransfers] = useState(false)
   const [onlyTransfers, setOnlyTransfers] = useState(false)
   const [autoSkippedCount, setAutoSkippedCount] = useState(0)
-  /** Conferência da coluna Saldo (só perfil Sicredi) — informativa, não grava nada. */
+  /** Conferência da coluna Saldo (Sicredi, Santander, Necton) — informativa, não grava nada. */
   const [balanceCheck, setBalanceCheck] = useState<BalanceChainResult | null>(null)
+  /** Lançamento em que a coluna Saldo deixou de fechar (data · descrição). */
+  const [balanceBrokenAt, setBalanceBrokenAt] = useState<string | null>(null)
+  /** Extrato de banco reconhecido pelo layout (ex.: "Santander"). */
+  const [profileName, setProfileName] = useState<string | null>(null)
+  /** Conferência da fatura do cartão BTG: soma das compras × total informado. */
+  const [invoiceCheck, setInvoiceCheck] = useState<{ total: number; sum: number } | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
   const [allCategories, setAllCategories] = useState<Category[]>(initialCategories)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -329,6 +338,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setResult(null)
     setAutoSkippedCount(0)
     setBalanceCheck(null)
+    setBalanceBrokenAt(null)
+    setProfileName(null)
+    setInvoiceCheck(null)
     setStep('parsing')
 
     try {
@@ -342,14 +354,36 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
 
       if (fmt === 'csv') {
         const text = await file.text()
+        // Perfis reconhecidos pelo layout do arquivo inteiro (cabeçalho fora
+        // da primeira linha, descrições com quebra de linha entre aspas).
+        if (detectSantanderCsv(text)) {
+          const rows = parseSantanderCsv(text)
+          if (!rows.length) { setParseError('Nenhuma transação encontrada no extrato do Santander.'); setStep('idle'); return }
+          setProfileName('Santander')
+          runBalanceCheck(rows)
+          await showPreview(rows)
+          return
+        }
+        if (detectBtgCardCsv(text)) {
+          const rows = parseBtgCardCsv(text)
+          if (!rows.length) { setParseError('Nenhum lançamento encontrado na fatura do cartão BTG.'); setStep('idle'); return }
+          setProfileName('Fatura cartão BTG')
+          const total = btgCardPurchasesTotal(text)
+          if (total !== null) {
+            const sum = Math.round(rows.filter(r => !r.error && r.amount < 0).reduce((a, r) => a - r.amount, 0) * 100) / 100
+            setInvoiceCheck({ total, sum })
+          }
+          await showPreview(rows)
+          return
+        }
         const { headers, rawRows: raw } = csvToRaw(text)
         if (!headers.length) { setParseError('Arquivo CSV vazio ou inválido.'); setStep('idle'); return }
         console.log('[CSV] Headers detectados:', headers)
         if (detectSicrediCsv(headers)) {
           const rows = parseSicrediCsv(headers, raw)
           if (!rows.length) { setParseError('Nenhuma transação encontrada no extrato do Sicredi.'); setStep('idle'); return }
-          // Sobre o arquivo inteiro, antes da Camada 1 tirar linhas já importadas.
-          setBalanceCheck(checkBalanceChain(rows))
+          setProfileName('Sicredi')
+          runBalanceCheck(rows)
           await showPreview(rows)
           return
         }
@@ -364,6 +398,21 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       else if (fmt === 'xlsx') {
         const buffer = await file.arrayBuffer()
         const XLSX = await import('xlsx')
+        // Necton / BTG investimentos: várias abas, movimentação na "Conta Corrente".
+        // Lida com raw: true para receber datas como número de série (sem fuso).
+        const wbRaw = XLSX.read(buffer, { type: 'array' })
+        const sheets: Workbook = Object.fromEntries(wbRaw.SheetNames.map(n => [
+          n, XLSX.utils.sheet_to_json<unknown[]>(wbRaw.Sheets[n], { header: 1, raw: true, defval: '' }),
+        ]))
+        if (detectNectonWorkbook(sheets)) {
+          const rows = parseNectonWorkbook(sheets)
+          if (!rows.length) { setParseError('Nenhuma movimentação encontrada na aba Conta Corrente do extrato Necton.'); setStep('idle'); return }
+          setProfileName('Necton (conta investimento)')
+          runBalanceCheck(rows)
+          await showPreview(rows)
+          return
+        }
+
         const wb = XLSX.read(buffer, { type: 'array', raw: false })
         const sheet = wb.Sheets[wb.SheetNames[0]]
         const all = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: '' })
@@ -420,6 +469,14 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       setParseError(`Erro ao processar o arquivo: ${err instanceof Error ? err.message : 'erro desconhecido'}`)
       setStep('idle')
     }
+  }
+
+  /** Sobre o arquivo inteiro, antes da Camada 1 tirar linhas já importadas. */
+  function runBalanceCheck(rows: ParsedRow[]) {
+    const check = checkBalanceChain(rows)
+    setBalanceCheck(check)
+    const broken = check.brokenAtIndex !== undefined ? rows[check.brokenAtIndex] : null
+    setBalanceBrokenAt(broken ? `${broken.date ? formatDate(broken.date) : '—'} · ${broken.description}` : null)
   }
 
   function applyManualMapping() {
@@ -643,6 +700,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setEditableRows([]); setRawHeaders([]); setRawRows([]); setResult(null)
     setAutoSkippedCount(0)
     setBalanceCheck(null)
+    setBalanceBrokenAt(null)
+    setProfileName(null)
+    setInvoiceCheck(null)
     setAiUnavailable(null)
     if (fileRef.current) fileRef.current.value = ''
   }
@@ -776,7 +836,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
             <FormatIcon format={format} size="w-4 h-4" />
             <p className="text-sm font-medium text-emerald-700 truncate">{fileName}</p>
             <p className="text-xs text-gray-500 shrink-0 whitespace-nowrap">
-              {format?.toUpperCase()}
+              {profileName ?? format?.toUpperCase()}
               {step === 'preview' && ` · ${checkedRows.length} selecionadas${errorRows.length > 0 ? `, ${errorRows.length} com erro` : ''}`}
               {step === 'mapping' && ' · mapeamento necessário'}
             </p>
@@ -932,6 +992,19 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
             </div>
           )}
 
+          {invoiceCheck && (Math.abs(invoiceCheck.total - invoiceCheck.sum) < 0.01 ? (
+            <p className="mb-3 text-xs text-gray-500">
+              Compras da fatura somam {formatCurrency(invoiceCheck.sum)}, igual ao total de compras e despesas informado.
+            </p>
+          ) : (
+            <div className="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-700">
+                Compras lidas somam {formatCurrency(invoiceCheck.sum)}, mas a fatura informa {formatCurrency(invoiceCheck.total)} em compras e despesas.
+              </p>
+            </div>
+          ))}
+
           {balanceCheck && (balanceCheck.ok ? (
             <p className="mb-3 text-xs text-gray-500">
               Saldo do extrato fecha: abertura {formatCurrency(balanceCheck.openingBalance ?? 0)} → final {formatCurrency(balanceCheck.closingBalance ?? 0)}.
@@ -942,7 +1015,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
               <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
               <p className="text-xs text-amber-700">
                 A coluna Saldo não fecha com os valores lidos
-                {balanceCheck.brokenAtIndex !== undefined && ` (linha ${balanceCheck.brokenAtIndex + 2} do arquivo)`}.
+                {balanceBrokenAt && ` (a partir de ${balanceBrokenAt})`}.
               </p>
             </div>
           ))}

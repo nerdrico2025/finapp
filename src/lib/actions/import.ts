@@ -8,12 +8,13 @@ export interface ParsedRow {
   raw?: string
   error?: string
   /** Identificador único da transação dado pelo banco — FITID do OFX/QFX ou
-   *  "sicredi:<Identificador>" do CSV do Sicredi. Camada 1 de deduplicação. */
+   *  "sicredi:<Identificador>" do CSV do Sicredi, ou id sintético dos perfis
+   *  Santander, Necton e cartão BTG. Camada 1 de deduplicação. */
   bankTransactionId?: string
   /** Aviso não bloqueante: a linha vem desmarcada, mas o usuário pode marcá-la. */
   warning?: string
-  /** Acrescentado ao import_hash (ver generateImportHash). Só o perfil
-   *  Sicredi preenche; nos demais formatos o hash fica como sempre foi. */
+  /** Acrescentado ao import_hash (ver generateImportHash). Só os perfis
+   *  de banco preenchem; nos demais formatos o hash fica como sempre foi. */
   hashSalt?: string
   /** Saldo após o lançamento, quando o extrato traz (só para conferência). */
   balance?: number | null

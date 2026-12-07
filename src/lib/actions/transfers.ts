@@ -82,7 +82,7 @@ export interface TransferPreviewInput {
   description: string
   amount: number // com sinal
   bankTransactionId?: string | null
-  /** Sal do import_hash (só perfil Sicredi) — o mesmo usado em importTransactions. */
+  /** Sal do import_hash (perfis Sicredi, Santander, Necton e cartão BTG) — o mesmo usado em importTransactions. */
   hashSalt?: string | null
 }
 
