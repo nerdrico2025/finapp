@@ -36,6 +36,8 @@ export type TransferDetectionStatus = 'matched' | 'suggested' | 'pending' | 'amb
 export interface DetectionAccount {
   id: string
   name: string
+  /** Tipo da conta (accounts.type). Usado pelo Sinal C (fatura de cartão). */
+  type?: string | null
 }
 
 /** Linha da prévia (ou de um lote multi-conta). */
@@ -190,6 +192,43 @@ export function matchAccountByName(
   return null
 }
 
+/**
+ * Descrição de pagamento de fatura de cartão de crédito ("PAGTO FATURA",
+ * "Pagamento fatura cartão BTG", "Pgto cartao de credito"…).
+ */
+export function isCardBillPayment(description: string | null | undefined): boolean {
+  const t = ` ${normalizeText(description ?? '')} `
+  const pay = /\s(pag|pagto|pgto|pagt|pg|pagamento|pagamentos)\s/.test(t)
+  if (/\sfatura\s/.test(t)) return pay || /\sfatura (do |de )?cart(ao|oes)?\s/.test(t) || /\sdebito automatico\s/.test(t)
+  return pay && /\scart(ao|oes)? (de )?credito\s/.test(t)
+}
+
+/** Palavras genéricas que não identificam um cartão específico. */
+const CARD_GENERIC_WORDS = new Set(['cartao', 'cartoes', 'de', 'do', 'da', 'credito', 'card', 'visa', 'master', 'mastercard', 'elo'])
+
+/**
+ * Sinal C (fatura de cartão): saída de uma conta que não é cartão, com
+ * descrição de pagamento de fatura, vai para o cartão de crédito da entidade.
+ * Um único cartão: é ele. Vários: o que tiver uma palavra própria do nome
+ * (ex.: "btg" de "Cartão BTG") na descrição; sem isso, nenhum.
+ */
+export function matchCardBillAccount(
+  description: string,
+  accounts: DetectionAccount[],
+  ownAccountId: string,
+): string | null {
+  if (!isCardBillPayment(description)) return null
+  const own = accounts.find(a => a.id === ownAccountId)
+  if (own?.type === 'credit_card') return null
+  const cards = accounts.filter(a => a.type === 'credit_card' && a.id !== ownAccountId)
+  if (cards.length === 1) return cards[0].id
+  if (cards.length === 0) return null
+  const words = new Set(normalizeText(description).split(' '))
+  const hits = cards.filter(c =>
+    normalizeText(c.name).split(' ').some(w => w.length > 1 && !CARD_GENERIC_WORDS.has(w) && words.has(w)))
+  return hits.length === 1 ? hits[0].id : null
+}
+
 /** Direção de uma perna de par em relação à própria conta. */
 function legIsOutflow(leg: DetectionExisting): boolean {
   return !leg.isMirror
@@ -224,7 +263,9 @@ export function detectTransfers(
     )
     if (selfDuplicate) return NONE
 
-    const nameMatch = matchAccountByName(row.description, accounts, row.accountId)
+    const nameMatch =
+      matchAccountByName(row.description, accounts, row.accountId) ??
+      (isOutflow ? matchCardBillAccount(row.description, accounts, row.accountId) : null)
 
     // 1. Absorção: perna de par já salva nesta conta, sem extrato, mesma
     // direção, data a até ABSORPTION_DATE_TOLERANCE_DAYS (ver pickLeg).
@@ -710,4 +751,40 @@ export function findHistoricalPairs(
     proposals.push({ outId: o.id, inId: n.id, status: bConfirms ? 'matched' : 'suggested' })
   }
   return { proposals, ambiguous: Array.from(ambiguous) }
+}
+
+/** Pagamento de fatura lançado como despesa, a converter em transferência para o cartão. */
+export interface CardBillProposal {
+  id: string
+  /** Cartão de destino; null quando há vários cartões e a descrição não diz qual. */
+  cardAccountId: string | null
+}
+
+/**
+ * "Revisar transferências antigas": despesas fora de par, em contas que não são
+ * cartão, que são pagamento de fatura — pela descrição (Sinal C) ou por estarem
+ * numa categoria de fatura (`billCategoryTxIds`). Ignora as já propostas como
+ * par pelo Sinal A (`skipIds`).
+ */
+export function findCardBillPayments(
+  txs: DetectionExisting[],
+  accounts: DetectionAccount[],
+  billCategoryTxIds: ReadonlySet<string>,
+  skipIds: ReadonlySet<string>,
+): CardBillProposal[] {
+  const byId = new Map(accounts.map(a => [a.id, a]))
+  if (!accounts.some(a => a.type === 'credit_card')) return []
+  const out: CardBillProposal[] = []
+  for (const t of txs) {
+    if (t.type !== 'expense' || t.transferPairId || t.isMirror || skipIds.has(t.id)) continue
+    const acc = byId.get(t.accountId)
+    if (!acc || acc.type === 'credit_card') continue
+    const byText = isCardBillPayment(t.description)
+    if (!byText && !billCategoryTxIds.has(t.id)) continue
+    // Pela categoria a descrição pode ser genérica ("Débito automático"):
+    // testa como se fosse pagamento de fatura, para escolher o cartão.
+    const card = matchCardBillAccount(byText ? t.description ?? '' : `pagamento fatura ${t.description ?? ''}`, accounts, t.accountId)
+    out.push({ id: t.id, cardAccountId: card })
+  }
+  return out
 }
