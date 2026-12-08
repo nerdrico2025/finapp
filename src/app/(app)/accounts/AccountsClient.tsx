@@ -23,7 +23,7 @@ import { createAccount, updateAccount, deleteAccount, getAccountUsage, setAccoun
 import { AccountForm, type AccountFormValues } from '@/components/forms/AccountForm'
 import { UpgradePrompt } from '@/components/ui/UpgradePrompt'
 import { cn } from '@/lib/utils/cn'
-import { groupAccountsBySection } from '@/lib/accounts/balance'
+import { computeNetWorth, groupAccountsBySection } from '@/lib/accounts/balance'
 import { hasMovement, type AccountUsage } from '@/lib/accounts/usage'
 import type { Account, AccountType } from '@/types'
 import { useRouter } from 'next/navigation'
@@ -178,6 +178,8 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
             Nova conta
           </button>
         </div>
+
+        {accounts.length > 0 && <NetWorthHero accounts={accounts} />}
 
         {/* Grid */}
         {accounts.length === 0 && inactiveAccounts.length === 0 ? (
@@ -544,5 +546,45 @@ function Modal({
         {children}
       </div>
     </div>
+  )
+}
+
+// ─── Patrimônio líquido ───────────────────────────────────────────────────────
+
+function NetWorthHero({ accounts }: { accounts: Account[] }) {
+  const nw = computeNetWorth(accounts)
+  const parts = [
+    { key: 'cash', label: 'Em conta', value: nw.cash, color: 'bg-emerald-400', dot: 'text-emerald-400' },
+    { key: 'invested', label: 'Investido', value: nw.invested, color: 'bg-blue-400', dot: 'text-blue-400' },
+    { key: 'other', label: 'Outras', value: nw.other, color: 'bg-gray-400', dot: 'text-gray-400' },
+    { key: 'cards', label: 'Cartões a pagar', value: nw.cards, color: 'bg-red-400', dot: 'text-red-400' },
+  ].filter(p => Math.abs(p.value) >= 0.01)
+  const scale = parts.reduce((s, p) => s + Math.abs(p.value), 0)
+
+  return (
+    <section aria-label="Patrimônio líquido" className="rounded-2xl bg-[#0f2a22] px-6 py-6 text-white space-y-4">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-200">Patrimônio líquido</p>
+        <p className={cn('mt-1 text-4xl font-bold tabular-nums', nw.total < 0 && 'text-red-300')}>
+          {formatCurrency(nw.total)}
+        </p>
+        <p className="mt-1 text-xs text-emerald-100/80">Todas as contas ativas, com investimentos e cartões.</p>
+      </div>
+      {scale > 0 && (
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-full">
+          {parts.map(p => (
+            <div key={p.key} className={p.color} style={{ flexGrow: Math.abs(p.value) / scale }} />
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-emerald-50">
+        {parts.map(p => (
+          <span key={p.key}>
+            <span className={p.dot}>●</span> {p.label}{' '}
+            <strong className="tabular-nums text-white">{formatCurrency(p.value)}</strong>
+          </span>
+        ))}
+      </div>
+    </section>
   )
 }

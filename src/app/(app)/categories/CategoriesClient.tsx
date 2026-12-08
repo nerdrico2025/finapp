@@ -6,6 +6,11 @@ import { Plus, Pencil, Trash2, X, TrendingUp, TrendingDown, ChevronRight } from 
 import { toast } from 'sonner'
 import { createCategory, updateCategory, deleteCategory } from '@/lib/actions/categories'
 import { CategoryForm, type CategoryFormValues } from '@/components/forms/CategoryForm'
+import { CATEGORY_NATURES } from '@/lib/constants/category-nature'
+
+function natureLabel(v: string | null | undefined): string | null {
+  return CATEGORY_NATURES.find(n => n.value === v)?.label ?? null
+}
 import { cn } from '@/lib/utils/cn'
 import type { Category } from '@/types'
 
@@ -107,6 +112,12 @@ export function CategoriesClient({ expenses: initialExpenses, incomes: initialIn
             defaultValues={modal.type === 'edit' ? modal.category : undefined}
             parentId={modal.type === 'create' ? (modal.parentId ?? null) : null}
             showDREGroup={isBusinessEntity}
+            showNature={
+              !isBusinessEntity &&
+              (modal.type === 'create'
+                ? modal.categoryType === 'expense' && !modal.parentId
+                : modal.category.type === 'expense' && !modal.category.parent_id)
+            }
             onSubmit={modal.type === 'create' ? handleCreate : handleUpdate}
             onCancel={() => setModal({ type: 'closed' })}
             submitLabel={modal.type === 'create' ? 'Criar categoria' : 'Salvar alterações'}
@@ -267,7 +278,7 @@ function CategoryList({
 
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-900 truncate">{parent.name}</p>
-                    {(parent.is_default || parent.dre_group || hasChildren) && (
+                    {(parent.is_default || parent.dre_group || parent.nature || hasChildren) && (
                       <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                         {parent.is_default && <span className="text-xs text-gray-400">Padrão</span>}
                         {hasChildren && (
@@ -275,6 +286,11 @@ function CategoryList({
                         )}
                         {parent.dre_group && (
                           <span className="text-[10px] font-medium bg-blue-50 text-blue-600 rounded px-1.5 py-0.5 leading-none">DRE</span>
+                        )}
+                        {natureLabel(parent.nature) && (
+                          <span className="text-[10px] font-medium bg-gray-100 text-gray-600 rounded px-1.5 py-0.5 leading-none">
+                            {natureLabel(parent.nature)}
+                          </span>
                         )}
                       </div>
                     )}

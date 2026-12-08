@@ -25,7 +25,7 @@ export async function getBudgetsWithSpending(month: number, year: number) {
   const supabase = await createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { data: null, error: 'Não autenticado' }
+  if (!user) return { data: null, error: 'Não autenticado', outsideBudget: 0 }
 
   const entityId = await getActiveEntityId(supabase, user.id)
 
@@ -39,8 +39,8 @@ export async function getBudgetsWithSpending(month: number, year: number) {
 
   const { data: rawBudgets, error: budgetsError } = await budgetQuery
 
-  if (budgetsError) return { data: null, error: budgetsError.message }
-  if (!rawBudgets || rawBudgets.length === 0) return { data: [] as BudgetWithSpending[], error: null }
+  if (budgetsError) return { data: null, error: budgetsError.message, outsideBudget: 0 }
+  if (!rawBudgets || rawBudgets.length === 0) return { data: [] as BudgetWithSpending[], error: null, outsideBudget: 0 }
 
   const pad = (n: number) => String(n).padStart(2, '0')
   const periodStart = `${year}-${pad(month)}-01`
@@ -90,11 +90,14 @@ export async function getBudgetsWithSpending(month: number, year: number) {
 
   // For each transaction decide which budget category to charge
   const spentByBudgetCategory = new Map<string, number>()
+  // Gasto do mês que não cai em nenhum orçamento (inclui sem categoria).
+  let outsideBudget = 0
   for (const tx of transactions ?? []) {
-    if (!tx.category_id) continue
-    const chargeId = resolveBudgetCategory(tx.category_id)
+    const chargeId = tx.category_id ? resolveBudgetCategory(tx.category_id) : null
     if (chargeId) {
       spentByBudgetCategory.set(chargeId, (spentByBudgetCategory.get(chargeId) ?? 0) + tx.amount)
+    } else {
+      outsideBudget += tx.amount
     }
   }
 
@@ -104,7 +107,7 @@ export async function getBudgetsWithSpending(month: number, year: number) {
     return { ...budget, spent, percentage }
   })
 
-  return { data: enriched, error: null }
+  return { data: enriched, error: null, outsideBudget }
 }
 
 export async function createBudget(formData: BudgetFormData) {

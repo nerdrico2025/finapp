@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   addMonths, buildMeuMes, changePct, computeHealth, meuMesDateRange,
-  monthlyFixedBills, todayInSaoPaulo, type MeuMesCategory, type MeuMesTx,
+  monthlyFixedBills, splitByNature, todayInSaoPaulo, type MeuMesCategory, type MeuMesTx,
 } from './meu-mes'
 
 const moradia: MeuMesCategory = { id: 'moradia', name: 'Moradia', icon: null, color: '#111', parent_id: null }
@@ -120,5 +120,20 @@ describe('auxiliares', () => {
   it('changePct', () => {
     expect(changePct(150, 100)).toBe(0.5)
     expect(changePct(10, 0)).toBeNull()
+  })
+})
+
+describe('splitByNature', () => {
+  it('subcategoria herda a natureza da mãe e faz a média mensal', () => {
+    const natures = new Map<string, string | null>([['moradia', 'essencial'], ['sal', null]])
+    const r = splitByNature(
+      [exp('2026-11-01', 300), exp('2026-10-01', 100, moradia), exp('2026-10-02', 60, null), inc('2026-10-03', 999)],
+      natures, 2, 5000,
+    )
+    expect(r).toEqual({ base: 5000, amounts: { essencial: 200, estilo_de_vida: 0, financeiro: 0, none: 30 } })
+  })
+
+  it('sem nenhuma natureza preenchida → null', () => {
+    expect(splitByNature([exp('2026-11-01', 300)], new Map(), 1, 1000)).toBeNull()
   })
 })

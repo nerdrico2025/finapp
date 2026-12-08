@@ -36,9 +36,11 @@ interface Props {
   categories: Category[]
   month: number
   year: number
+  /** Gasto do mês fora de qualquer orçamento. */
+  outsideBudget?: number
 }
 
-export function BudgetsClient({ budgets, categories, month, year }: Props) {
+export function BudgetsClient({ budgets, categories, month, year, outsideBudget = 0 }: Props) {
   const [modal, setModal] = useState<Modal>({ type: 'closed' })
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -106,7 +108,7 @@ export function BudgetsClient({ budgets, categories, month, year }: Props) {
           <div>
             <h1 className="text-2xl font-semibold text-gray-900">Orçamentos</h1>
             <p className="mt-0.5 text-sm text-gray-500">
-              Controle seus gastos por categoria
+              Quanto você ainda pode gastar em cada categoria
             </p>
           </div>
           <button
@@ -139,28 +141,16 @@ export function BudgetsClient({ budgets, categories, month, year }: Props) {
           </button>
         </div>
 
-        {/* Summary bar */}
+        {/* Ainda pode gastar */}
         {budgets.length > 0 && (
-          <div className="grid grid-cols-3 gap-4">
-            <SummaryCard
-              label="Total orçado"
-              value={formatCurrency(totalLimit)}
-              sub="limite do mês"
-              color="gray"
-            />
-            <SummaryCard
-              label="Total gasto"
-              value={formatCurrency(totalSpent)}
-              sub={`${Math.round(totalLimit > 0 ? (totalSpent / totalLimit) * 100 : 0)}% do orçamento`}
-              color={totalSpent > totalLimit ? 'red' : totalSpent / totalLimit > 0.7 ? 'amber' : 'emerald'}
-            />
-            <SummaryCard
-              label="Categorias excedidas"
-              value={String(overCount)}
-              sub={overCount === 0 ? 'tudo sob controle' : overCount === 1 ? '1 categoria' : `${overCount} categorias`}
-              color={overCount > 0 ? 'red' : 'emerald'}
-            />
-          </div>
+          <BudgetHero
+            month={month}
+            year={year}
+            limit={totalLimit}
+            spent={totalSpent}
+            overCount={overCount}
+            outsideBudget={outsideBudget}
+          />
         )}
 
         {/* Budget cards */}
@@ -340,31 +330,6 @@ function BudgetCard({
   )
 }
 
-// ─── Summary Card ──────────────────────────────────────────────────────────────
-
-function SummaryCard({
-  label, value, sub, color,
-}: {
-  label: string
-  value: string
-  sub: string
-  color: 'gray' | 'emerald' | 'amber' | 'red'
-}) {
-  const valueColor = {
-    gray: 'text-gray-900',
-    emerald: 'text-emerald-600',
-    amber: 'text-amber-600',
-    red: 'text-red-600',
-  }[color]
-
-  return (
-    <div className="bg-white rounded-2xl border border-gray-100 px-5 py-4">
-      <p className="text-xs text-gray-400 mb-1">{label}</p>
-      <p className={cn('text-xl font-bold tabular-nums', valueColor)}>{value}</p>
-      <p className="text-xs text-gray-400 mt-0.5">{sub}</p>
-    </div>
-  )
-}
 
 // ─── Modal Shell ───────────────────────────────────────────────────────────────
 
@@ -389,5 +354,85 @@ function ModalShell({ title, onClose, children }: {
         {children}
       </div>
     </div>
+  )
+}
+
+// ─── Ainda pode gastar ────────────────────────────────────────────────────────
+
+function BudgetHero({
+  month, year, limit, spent, overCount, outsideBudget,
+}: {
+  month: number
+  year: number
+  limit: number
+  spent: number
+  overCount: number
+  outsideBudget: number
+}) {
+  const now = new Date()
+  const isCurrent = month === now.getMonth() + 1 && year === now.getFullYear()
+  const isPast = year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1)
+  const daysInMonth = new Date(year, month, 0).getDate()
+  const today = isCurrent ? now.getDate() : isPast ? daysInMonth : 0
+  const daysLeft = isCurrent ? daysInMonth - today + 1 : isPast ? 0 : daysInMonth
+  const remaining = limit - spent
+  const perDay = daysLeft > 0 && remaining > 0 ? remaining / daysLeft : null
+  const spentPct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0
+  const dayPct = (today / daysInMonth) * 100
+  const ahead = isCurrent && spentPct > dayPct + 5
+
+  return (
+    <section
+      aria-label="Ainda pode gastar"
+      className={cn(
+        'rounded-2xl px-6 py-6 text-white flex flex-wrap gap-6 items-center',
+        remaining < 0 ? 'bg-red-900' : 'bg-emerald-900',
+      )}
+    >
+      <div className="flex-1 min-w-[260px]">
+        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-200">
+          {remaining < 0 ? 'Passou do orçamento em' : isPast ? 'Sobrou do orçamento de' : 'Ainda pode gastar em'}{' '}
+          {MONTHS[month - 1].toLowerCase()}
+        </p>
+        <p className="mt-1 text-4xl font-bold tabular-nums">{formatCurrency(Math.abs(remaining))}</p>
+        {perDay != null && (
+          <p className="mt-1.5 text-sm text-emerald-100">
+            ≈ <strong className="tabular-nums">{formatCurrency(perDay)} por dia</strong> nos {daysLeft} dias que faltam
+          </p>
+        )}
+      </div>
+      <div className="flex-1 min-w-[300px] space-y-2.5">
+        <div className="flex justify-between text-sm text-emerald-100">
+          <span>
+            Gasto <strong className="text-white tabular-nums">{formatCurrency(spent)}</strong> de {formatCurrency(limit)}
+          </span>
+          {isCurrent && <span>Dia {today} de {daysInMonth}</span>}
+        </div>
+        <div className="relative h-3 rounded-full bg-white/20">
+          <div
+            className={cn('h-3 rounded-full', ahead || remaining < 0 ? 'bg-amber-400' : 'bg-emerald-400')}
+            style={{ width: `${spentPct}%` }}
+          />
+          {isCurrent && (
+            <div className="absolute -top-1 h-5 w-0.5 bg-white" style={{ left: `${dayPct}%` }} title="Hoje" />
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          {ahead && (
+            <span className="rounded-full bg-amber-400/20 px-2.5 py-1 text-amber-100">Gastando mais rápido que o mês</span>
+          )}
+          {overCount > 0 && (
+            <span className="rounded-full bg-red-400/25 px-2.5 py-1 text-red-100">
+              {overCount === 1 ? '1 categoria estourou' : `${overCount} categorias estouraram`}
+            </span>
+          )}
+          {outsideBudget > 0 && (
+            <span className="rounded-full bg-white/15 px-2.5 py-1 text-emerald-50">
+              {formatCurrency(outsideBudget)} gastos fora do orçamento
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
   )
 }

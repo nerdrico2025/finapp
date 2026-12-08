@@ -441,7 +441,7 @@ export function DreamListClient({ initialLists }: Props) {
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-gray-900">Lista de Sonhos</h1>
+          <h2 className="text-lg font-semibold text-gray-900">Lista de Sonhos</h2>
           <button
             onClick={() => setModal({ type: 'create-list' })}
             className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl transition-colors"

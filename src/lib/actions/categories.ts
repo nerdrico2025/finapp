@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getActiveEntityId } from '@/lib/entity'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Category, CategoryType, Database } from '@/types'
+import { toCategoryNature } from '@/lib/constants/category-nature'
 
 export interface CategoryFormData {
   name: string
@@ -14,6 +15,8 @@ export interface CategoryFormData {
   parent_id?: string | null
   is_default?: boolean
   dre_group?: string | null
+  /** Natureza 50/30/20 (só categoria mãe de despesa no PF). undefined = não mexe. */
+  nature?: string | null
 }
 
 /**
@@ -112,6 +115,8 @@ export async function createCategory(formData: CategoryFormData) {
     parent_id: formData.parent_id ?? null,
     is_default: formData.is_default ?? false,
     dre_group: dreGroup,
+    // Só envia a coluna quando há valor: evita erro se a migração ainda não rodou.
+    ...(toCategoryNature(formData.nature) && !formData.parent_id ? { nature: toCategoryNature(formData.nature) } : {}),
   }).select().single()
 
   if (error) return { error: error.message, data: null }
@@ -141,6 +146,10 @@ export async function updateCategory(id: string, formData: Partial<CategoryFormD
     payload.dre_group = await resolveDREGroup(supabase, formData.dre_group, () =>
       getCategoryEntityId(supabase, id, user.id)
     )
+  }
+
+  if (formData.nature !== undefined) {
+    payload.nature = toCategoryNature(formData.nature)
   }
 
   const { error } = await supabase
@@ -242,28 +251,38 @@ export async function seedDefaultCategories(userId: string) {
   const base = { user_id: userId, entity_id: entityId, is_default: false }
 
   // ── Expense parents ──────────────────────────────────────────────────────────
+  // Estrutura revisada em dez/2026: ~15 mães, cada uma com natureza 50/30/20.
+  // Pagamento de fatura não é categoria: é transferência para o cartão.
   const expenseParents = [
-    { name: 'Moradia',                icon: '🏠', color: '#8b5cf6' },
-    { name: 'Alimentação',            icon: '🍽️', color: '#ef4444' },
-    { name: 'Saúde',                  icon: '💊', color: '#ec4899' },
-    { name: 'Educação',               icon: '📚', color: '#14b8a6' },
-    { name: 'Transporte',             icon: '🚗', color: '#3b82f6' },
-    { name: 'Lazer e Entretenimento', icon: '🎬', color: '#8b5cf6' },
-    { name: 'Finanças e Dívidas',     icon: '💳', color: '#6366f1' },
-    { name: 'Vestuário',              icon: '👕', color: '#f59e0b' },
-    { name: 'Cuidados Pessoais',      icon: '💅', color: '#f472b6' },
-    { name: 'Pets',                   icon: '🐾', color: '#f97316' },
-    { name: 'Impostos e Taxas',       icon: '🏛️', color: '#64748b' },
-    { name: 'Outros',                 icon: '📦', color: '#9ca3af' },
+    { name: 'Moradia',                       icon: '🏠', color: '#8b5cf6', nature: 'essencial' },
+    { name: 'Alimentação',                   icon: '🍽️', color: '#ef4444', nature: 'essencial' },
+    { name: 'Saúde',                         icon: '💊', color: '#ec4899', nature: 'essencial' },
+    { name: 'Educação',                      icon: '📚', color: '#14b8a6', nature: 'essencial' },
+    { name: 'Transporte',                    icon: '🚗', color: '#3b82f6', nature: 'essencial' },
+    { name: 'Impostos',                      icon: '🏛️', color: '#64748b', nature: 'essencial' },
+    { name: 'Pets',                          icon: '🐾', color: '#f97316', nature: 'essencial' },
+    { name: 'Cuidados pessoais e vestuário', icon: '💅', color: '#f472b6', nature: 'estilo_de_vida' },
+    { name: 'Lazer e viagens',               icon: '🎬', color: '#a855f7', nature: 'estilo_de_vida' },
+    { name: 'Assinaturas',                   icon: '📱', color: '#06b6d4', nature: 'estilo_de_vida' },
+    { name: 'Presentes',                     icon: '🎁', color: '#f59e0b', nature: 'estilo_de_vida' },
+    { name: 'Financiamentos e dívidas',      icon: '💳', color: '#6366f1', nature: 'financeiro' },
+    { name: 'Outros',                        icon: '📦', color: '#9ca3af', nature: 'estilo_de_vida' },
   ] as const
 
   const { data: insertedParents } = await supabase
     .from('categories')
-    .insert(expenseParents.map(c => ({ ...base, ...c, type: 'expense' as CategoryType, parent_id: null })))
+    .insert(expenseParents.map(({ nature: _nature, ...c }) => ({ ...base, ...c, type: 'expense' as CategoryType, parent_id: null })))
     .select('id, name')
 
   const parentId = (name: string) =>
     insertedParents?.find(p => p.name === name)?.id ?? null
+
+  // Natureza em update separado e tolerante a erro: se a coluna `nature` ainda
+  // não existir no banco, o cadastro do usuário não pode falhar por isso.
+  for (const nature of ['essencial', 'estilo_de_vida', 'financeiro'] as const) {
+    const ids = expenseParents.filter(p => p.nature === nature).map(p => parentId(p.name)).filter((id): id is string => !!id)
+    if (ids.length > 0) await supabase.from('categories').update({ nature }).in('id', ids)
+  }
 
   // ── Expense subcategories ────────────────────────────────────────────────────
   type Sub = { name: string; icon: string; color: string }
@@ -317,30 +336,11 @@ export async function seedDefaultCategories(userId: string) {
       ],
     },
     {
-      parent: 'Lazer e Entretenimento', color: '#3b82f6',
+      parent: 'Impostos', color: '#64748b',
       subs: [
-        { name: 'Streaming (Netflix, Spotify…)', icon: '📺' },
-        { name: 'Viagens e hospedagem',          icon: '✈️' },
-        { name: 'Cinema, teatro e shows',        icon: '🎭' },
-        { name: 'Hobbies e esportes',            icon: '⚽' },
-      ],
-    },
-    {
-      parent: 'Finanças e Dívidas', color: '#6366f1',
-      subs: [
-        { name: 'Financiamento imobiliário',  icon: '🏗️' },
-        { name: 'Financiamento de veículo',   icon: '🚘' },
-        { name: 'Empréstimo pessoal',         icon: '🏦' },
-        { name: 'Consórcio',                  icon: '📑' },
-        { name: 'Cartão de crédito (fatura)', icon: '💳' },
-        { name: 'Tarifas bancárias',          icon: '🏛️' },
-      ],
-    },
-    {
-      parent: 'Vestuário', color: '#f59e0b',
-      subs: [
-        { name: 'Roupas',                icon: '👗' },
-        { name: 'Calçados e acessórios', icon: '👟' },
+        { name: 'IPTU',             icon: '🏘️' },
+        { name: 'Imposto de Renda', icon: '📄' },
+        { name: 'Outras taxas',     icon: '📋' },
       ],
     },
     {
@@ -352,21 +352,36 @@ export async function seedDefaultCategories(userId: string) {
       ],
     },
     {
-      parent: 'Impostos e Taxas', color: '#64748b',
+      parent: 'Cuidados pessoais e vestuário', color: '#f472b6',
       subs: [
-        { name: 'IPTU',             icon: '🏘️' },
-        { name: 'Imposto de Renda', icon: '📄' },
-        { name: 'IOF',              icon: '💸' },
-        { name: 'Outras taxas',     icon: '📋' },
+        { name: 'Salão e estética',   icon: '💇' },
+        { name: 'Farmácia e higiene', icon: '🧴' },
+        { name: 'Roupas e calçados',  icon: '👗' },
       ],
     },
     {
-      parent: 'Cuidados Pessoais', color: '#f472b6',
+      parent: 'Lazer e viagens', color: '#a855f7',
       subs: [
-        { name: 'Salão e estética',       icon: '💇' },
-        { name: 'Farmácia e higiene',     icon: '🧴' },
-        { name: 'Academia e saúde',       icon: '🏋️' },
-        { name: 'Vestuário e acessórios', icon: '👗' },
+        { name: 'Viagens e hospedagem',   icon: '✈️' },
+        { name: 'Cinema, teatro e shows', icon: '🎭' },
+        { name: 'Hobbies e esportes',     icon: '⚽' },
+      ],
+    },
+    {
+      parent: 'Assinaturas', color: '#06b6d4',
+      subs: [
+        { name: 'Streaming (Netflix, Spotify…)', icon: '📺' },
+        { name: 'Apps e serviços',               icon: '📲' },
+      ],
+    },
+    {
+      parent: 'Financiamentos e dívidas', color: '#6366f1',
+      subs: [
+        { name: 'Financiamento imobiliário', icon: '🏗️' },
+        { name: 'Financiamento de veículo',  icon: '🚘' },
+        { name: 'Empréstimo pessoal',        icon: '🏦' },
+        { name: 'Consórcio',                 icon: '📑' },
+        { name: 'Tarifas bancárias e IOF',   icon: '🏛️' },
       ],
     },
   ]
@@ -390,10 +405,9 @@ export async function seedDefaultCategories(userId: string) {
     { name: 'Salário',                      icon: '💼' },
     { name: 'Freelance e renda extra',      icon: '💻' },
     { name: 'Aluguel recebido',             icon: '🏠' },
-    { name: 'Rendimentos de investimentos', icon: '📈' },
+    { name: 'Rendimentos',                  icon: '📈' },
     { name: 'Reembolsos',                   icon: '↩️' },
     { name: 'Outros recebimentos',          icon: '💰' },
-    { name: 'Outros rendimentos',           icon: '💵' },
   ].map(s => ({ ...base, ...s, color: '#10b981', type: 'income' as CategoryType, parent_id: receitasId })) : []
 
   if (subRows.length > 0 || incomeSubs.length > 0) {

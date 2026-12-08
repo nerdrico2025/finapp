@@ -1,11 +1,6 @@
-import type { Metadata } from 'next'
-export const metadata: Metadata = { title: 'Metas' }
+import { redirect } from 'next/navigation'
 
-import { getGoals } from '@/lib/actions/goals'
-import { GoalsClient } from './GoalsClient'
-
-export default async function GoalsPage() {
-  const { data: goals } = await getGoals()
-
-  return <GoalsClient goals={goals ?? []} />
+// Metas agora fica em Objetivos.
+export default function GoalsPage() {
+  redirect('/objetivos')
 }

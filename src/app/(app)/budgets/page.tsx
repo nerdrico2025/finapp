@@ -15,7 +15,7 @@ export default async function BudgetsPage({ searchParams }: Props) {
   const month = params.month ? parseInt(params.month) : now.getMonth() + 1
   const year  = params.year  ? parseInt(params.year)  : now.getFullYear()
 
-  const [{ data: budgets }, { data: categories }] = await Promise.all([
+  const [{ data: budgets, outsideBudget }, { data: categories }] = await Promise.all([
     getBudgetsWithSpending(month, year),
     getCategories('expense'),
   ])
@@ -25,6 +25,7 @@ export default async function BudgetsPage({ searchParams }: Props) {
       budgets={budgets ?? []}
       categories={categories ?? []}
       month={month}
+      outsideBudget={outsideBudget ?? 0}
       year={year}
     />
   )

@@ -113,7 +113,7 @@ export function AlertsClient({ alerts, upcoming, optionNotices, optionTargetNoti
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">Alertas de vencimento</h1>
+            <h1 className="text-2xl font-semibold text-gray-900">Contas e receitas fixas</h1>
             <p className="mt-0.5 text-sm text-gray-500">
               Receba avisos antes das contas vencerem ({alerts.filter((a) => a.is_active).length} ativos)
             </p>

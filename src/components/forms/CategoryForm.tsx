@@ -8,6 +8,7 @@ import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import type { Category } from '@/types'
 import { DRE_GROUPS, DRE_GROUP_VALUES, type DREGroupKey } from '@/lib/constants/dre-groups'
+import { CATEGORY_NATURES, CATEGORY_NATURE_VALUES, toCategoryNature } from '@/lib/constants/category-nature'
 
 const PRESET_COLORS = [
   '#10b981', '#3b82f6', '#8b5cf6', '#f59e0b',
@@ -23,6 +24,7 @@ const categorySchema = z.object({
   icon: z.string(),
   color: z.string().min(1, 'Selecione uma cor'),
   dre_group: z.enum(DRE_GROUP_VALUES, { error: 'Selecione um grupo válido do DRE' }).nullish(),
+  nature: z.enum(CATEGORY_NATURE_VALUES).nullish(),
 })
 
 type CategoryFormRaw = z.infer<typeof categorySchema>
@@ -38,6 +40,8 @@ interface CategoryFormProps {
   fixedType?: 'income' | 'expense'
   parentId?: string | null
   showDREGroup?: boolean
+  /** Mostra a natureza 50/30/20 (categoria mãe de despesa no PF). */
+  showNature?: boolean
   onSubmit: (data: CategoryFormValues) => Promise<{ error: string | null }>
   onCancel: () => void
   submitLabel?: string
@@ -48,6 +52,7 @@ export function CategoryForm({
   fixedType,
   parentId,
   showDREGroup = false,
+  showNature = false,
   onSubmit,
   onCancel,
   submitLabel = 'Salvar',
@@ -69,6 +74,7 @@ export function CategoryForm({
       icon: defaultValues?.icon ?? '',
       color: defaultValues?.color ?? PRESET_COLORS[0],
       dre_group: toDREGroupKey(defaultValues?.dre_group),
+      nature: toCategoryNature(defaultValues?.nature),
     },
   })
 
@@ -81,7 +87,8 @@ export function CategoryForm({
 
   async function handleFormSubmit(data: CategoryFormRaw) {
     setServerError(null)
-    const result = await onSubmit({ ...data, parent_id: parentId ?? null })
+    const { nature, ...rest } = data
+    const result = await onSubmit({ ...rest, ...(showNature ? { nature: nature ?? null } : {}), parent_id: parentId ?? null })
     if (result.error) setServerError(result.error)
   }
 
@@ -180,6 +187,24 @@ export function CategoryForm({
         </div>
         {errors.color && <p className="mt-1.5 text-xs text-red-600">{errors.color.message}</p>}
       </div>
+
+      {showNature && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">Natureza do gasto</label>
+          <select
+            {...register('nature', { setValueAs: (v) => (v === '' ? null : v) })}
+            className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
+          >
+            <option value="">— Não definida —</option>
+            {CATEGORY_NATURES.map(({ value, label, hint }) => (
+              <option key={value} value={value}>{label} ({hint})</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-gray-400">
+            Usada na divisão 50/30/20 do Início. As subcategorias seguem a categoria mãe.
+          </p>
+        </div>
+      )}
 
       {showDREGroup && (
         <div>

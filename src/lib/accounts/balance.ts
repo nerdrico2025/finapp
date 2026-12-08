@@ -51,3 +51,29 @@ export function groupAccountsBySection<T extends BalanceAccount>(accounts: T[]):
     })
     .filter(s => s.accounts.length > 0)
 }
+
+export interface NetWorth {
+  /** Contas correntes, poupanças e carteiras. */
+  cash: number
+  /** Contas de investimento (saldo informado pela corretora). */
+  invested: number
+  /** Cartões de crédito (fatura em aberto é negativa). */
+  cards: number
+  other: number
+  total: number
+}
+
+/** Patrimônio líquido: todas as contas ativas, inclusive investimentos e cartões. */
+export function computeNetWorth(accounts: Pick<BalanceAccount, 'type' | 'balance' | 'is_active'>[]): NetWorth {
+  const nw: NetWorth = { cash: 0, invested: 0, cards: 0, other: 0, total: 0 }
+  for (const a of accounts) {
+    if (a.is_active === false) continue
+    const v = Number(a.balance ?? 0)
+    if (a.type === 'investment') nw.invested += v
+    else if (a.type === 'credit_card') nw.cards += v
+    else if (a.type === 'other') nw.other += v
+    else nw.cash += v
+    nw.total += v
+  }
+  return nw
+}

@@ -85,7 +85,7 @@ export function GoalsClient({ goals }: Props) {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">Metas</h1>
+            <h2 className="text-lg font-semibold text-gray-900">Metas</h2>
             <p className="mt-0.5 text-sm text-gray-500">
               Acompanhe suas metas de economia
             </p>

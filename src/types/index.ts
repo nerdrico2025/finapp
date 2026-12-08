@@ -143,6 +143,7 @@ export interface Database {
           parent_id: string | null
           is_default: boolean
           dre_group: string | null
+          nature: string | null
           created_at: string
           updated_at: string
         }
@@ -157,6 +158,7 @@ export interface Database {
           parent_id?: string | null
           is_default?: boolean
           dre_group?: string | null
+          nature?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -169,6 +171,7 @@ export interface Database {
           parent_id?: string | null
           is_default?: boolean
           dre_group?: string | null
+          nature?: string | null
           updated_at?: string
         }
         Relationships: never[]

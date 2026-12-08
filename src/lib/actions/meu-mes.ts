@@ -60,12 +60,27 @@ export async function getMeuMes(month: number, year: number): Promise<MeuMesData
     for (const p of (data ?? []) as MeuMesCategory[]) parents.set(p.id, p)
   }
 
+  // Natureza 50/30/20 em consulta separada e tolerante: se a coluna ainda não
+  // existir (migração não aplicada), a tela continua funcionando sem ela.
+  let natures: Map<string, string | null> | undefined
+  const catIds = Array.from(new Set([...parentIds, ...txs.map(t => t.category?.id).filter((id): id is string => !!id)]))
+  if (catIds.length > 0) {
+    const { data: natRows, error: natError } = await supabase
+      .from('categories')
+      .select('id, nature')
+      .in('id', catIds)
+    if (!natError && natRows) {
+      natures = new Map((natRows as { id: string; nature: string | null }[]).map(r => [r.id, r.nature]))
+    }
+  }
+
   const accs = accounts ?? []
   const today = todayInSaoPaulo()
   const result = buildMeuMes({
     month, year, today, txs, parents,
     liquidBalance: computeTotalBalance(accs),
     fixedBills: (bills ?? []) as FixedBill[],
+    natures,
   })
 
   return {
