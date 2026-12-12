@@ -27,6 +27,7 @@ export const PF_NAV: NavItem[] = [
     children: [
       { href: '/budgets',  label: 'Orçamentos' },
       { href: '/alerts',   label: 'Contas e receitas fixas', badge: 'alerts' },
+      { href: '/parcelamentos', label: 'Parcelamentos' },
       { href: '/previsao', label: 'Previsão' },
     ],
   },
