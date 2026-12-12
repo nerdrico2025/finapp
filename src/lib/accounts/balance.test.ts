@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeTotalBalance, groupAccountsBySection } from './balance'
+import { computeNetWorth, computeTotalBalance, groupAccountsBySection } from './balance'
 
 const acc = (type: 'checking' | 'savings' | 'credit_card' | 'investment' | 'wallet' | 'other', balance: number, include_in_total = true) =>
   ({ type, balance, include_in_total })
@@ -41,5 +41,18 @@ describe('groupAccountsBySection', () => {
       ['Investimentos', 1, 100, false],
       ['Outras', 1, 1, false],
     ])
+  })
+})
+
+describe('computeNetWorth', () => {
+  it('soma tudo, investimentos e cartões incluídos, e ignora inativas', () => {
+    const nw = computeNetWorth([
+      { type: 'checking', balance: 1000, is_active: true },
+      { type: 'wallet', balance: 50, is_active: true },
+      { type: 'investment', balance: 500, is_active: true },
+      { type: 'credit_card', balance: -200, is_active: true },
+      { type: 'checking', balance: 9999, is_active: false },
+    ])
+    expect(nw).toEqual({ cash: 1050, invested: 500, cards: -200, other: 0, total: 1350 })
   })
 })

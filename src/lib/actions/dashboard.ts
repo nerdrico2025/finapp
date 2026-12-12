@@ -45,14 +45,17 @@ function monthRange(month: number, year: number) {
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
 export async function getMonthlySummary(month: number, year: number): Promise<MonthlySummary> {
+  return getSummaryForRange(monthRange(month, year))
+}
+
+/** Receitas e despesas de um intervalo de datas [from, to). */
+export async function getSummaryForRange({ from, to }: { from: string; to: string }): Promise<MonthlySummary> {
   const supabase = await createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { income: 0, expenses: 0, balance: 0 }
 
   const entityId = await getActiveEntityId(supabase, user.id)
-
-  const { from, to } = monthRange(month, year)
 
   let query = supabase
     .from('transactions')
@@ -158,13 +161,16 @@ async function groupByParent(
 }
 
 export async function getExpensesByCategory(month: number, year: number): Promise<CategorySpending[]> {
+  return getExpensesByCategoryForRange(monthRange(month, year))
+}
+
+export async function getExpensesByCategoryForRange({ from, to }: { from: string; to: string }): Promise<CategorySpending[]> {
   const supabase = await createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return []
 
   const entityId = await getActiveEntityId(supabase, user.id)
-  const { from, to } = monthRange(month, year)
 
   let query = supabase
     .from('transactions')
@@ -183,12 +189,15 @@ export async function getExpensesByCategory(month: number, year: number): Promis
 }
 
 export async function getIncomeByCategory(month: number, year: number): Promise<CategorySpending[]> {
+  return getIncomeByCategoryForRange(monthRange(month, year))
+}
+
+export async function getIncomeByCategoryForRange({ from, to }: { from: string; to: string }): Promise<CategorySpending[]> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return []
 
   const entityId = await getActiveEntityId(supabase, user.id)
-  const { from, to } = monthRange(month, year)
 
   let query = supabase
     .from('transactions')
@@ -206,7 +215,8 @@ export async function getIncomeByCategory(month: number, year: number): Promise<
   return groupByParent(supabase, data as unknown as Array<{ amount: number; category: RawCat | null }>)
 }
 
-export async function getMonthlyOverview(): Promise<MonthlyPoint[]> {
+/** Receitas e despesas mês a mês: `count` meses terminando no mês de `end` (padrão: hoje). */
+export async function getMonthlyOverview(count = 6, end?: { month: number; year: number }): Promise<MonthlyPoint[]> {
   const supabase = await createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
@@ -214,9 +224,9 @@ export async function getMonthlyOverview(): Promise<MonthlyPoint[]> {
 
   const entityId = await getActiveEntityId(supabase, user.id)
 
-  const now = new Date()
+  const now = end ? new Date(end.year, end.month - 1, 1) : new Date()
   const points: MonthlyPoint[] = []
-  for (let i = 5; i >= 0; i--) {
+  for (let i = count - 1; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     points.push({
       label: MONTH_LABELS[d.getMonth()],

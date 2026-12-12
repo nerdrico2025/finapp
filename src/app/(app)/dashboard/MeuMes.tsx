@@ -4,7 +4,8 @@ import { ArrowRight, TriangleAlert } from 'lucide-react'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { formatCurrency } from '@/lib/utils/format'
 import { cn } from '@/lib/utils/cn'
-import { changePct, monthName, type HealthLevel } from '@/lib/dashboard/meu-mes'
+import { changePct, monthName, type HealthLevel, type NatureSplit } from '@/lib/dashboard/meu-mes'
+import { CATEGORY_NATURES } from '@/lib/constants/category-nature'
 import type { MeuMesData } from '@/lib/actions/meu-mes'
 import type { UpcomingAlert } from '@/lib/actions/billAlerts'
 
@@ -86,6 +87,8 @@ export function MeuMes({
           ))}
         </div>
       </section>
+
+      {data.natureSplit && data.natureSplit.base > 0 && <NatureSplitBar split={data.natureSplit} />}
 
       {/* ── Comparativo ───────────────────────────────────────────────────── */}
       <section aria-label="Comparativo" className="bg-white rounded-2xl border border-gray-100 px-5 py-4 flex flex-wrap items-center gap-x-8 gap-y-3">
@@ -230,5 +233,52 @@ function Compare({ label, now, before, higherIsGood }: { label: string; now: num
         )}
       </p>
     </div>
+  )
+}
+
+function NatureSplitBar({ split }: { split: NatureSplit }) {
+  const rows = [
+    ...CATEGORY_NATURES.map(n => ({
+      key: n.value, label: n.label, color: n.color, amount: split.amounts[n.value],
+      target: n.value === 'financeiro' ? null : n.target,
+    })),
+    { key: 'none', label: 'Sem natureza', color: '#cbd5e1', amount: split.amounts.none, target: null },
+  ].filter(r => r.amount > 0 || r.key !== 'none')
+  const share = (v: number) => v / split.base
+  const saved = Math.max(0, split.base - Object.values(split.amounts).reduce((a, b) => a + b, 0))
+
+  return (
+    <section aria-label="Divisão da renda" className="bg-white rounded-2xl border border-gray-100 px-5 py-4 space-y-3">
+      <div className="flex items-baseline justify-between gap-3 flex-wrap">
+        <h2 className="text-sm font-semibold text-gray-900">Como sua renda se divide</h2>
+        <p className="text-xs text-gray-500">média de 3 meses · referência 50/30/20</p>
+      </div>
+      <div className="flex h-3 overflow-hidden rounded-full bg-gray-100">
+        {rows.map(r => (
+          <div key={r.key} style={{ width: `${Math.min(100, share(r.amount) * 100)}%`, backgroundColor: r.color }} />
+        ))}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {rows.map(r => {
+          const pct = Math.round(share(r.amount) * 100)
+          const over = r.target != null && share(r.amount) > r.target
+          return (
+            <div key={r.key}>
+              <p className="text-xs text-gray-500 flex items-center gap-1.5">
+                <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: r.color }} />
+                {r.label}
+              </p>
+              <p className={cn('text-base font-bold tabular-nums', over ? 'text-red-700' : 'text-gray-900')}>
+                {pct}% <span className="text-xs font-normal text-gray-400">{shortMoney(r.amount)}</span>
+              </p>
+              {r.target != null && <p className="text-[11px] text-gray-400">até {Math.round(r.target * 100)}%</p>}
+              {r.key === 'financeiro' && (
+                <p className="text-[11px] text-gray-400">+ sobrou {Math.round(share(saved) * 100)}% · juntos, meta 20%</p>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </section>
   )
 }

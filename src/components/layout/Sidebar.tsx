@@ -30,45 +30,7 @@ import { getMonthlyTransactionCount } from '@/lib/actions/transactions'
 
 // ─── Nav configs ──────────────────────────────────────────────────────────────
 
-type NavItem = {
-  href: string
-  label: string
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number | string }>
-  badge?: 'alerts'
-  /** Subitens (só no PF). O item abre o primeiro subitem. */
-  children?: { href: string; label: string; badge?: 'alerts' }[]
-}
-
-// PF: 5 itens que respondem "quanto entrou, para onde foi, como está a saúde".
-// As telas antigas continuam existindo; viraram subitens.
-const PF_NAV: NavItem[] = [
-  { href: '/dashboard', label: 'Início', icon: LayoutDashboard },
-  {
-    href: '/transactions', label: 'Transações', icon: ArrowLeftRight,
-    children: [
-      { href: '/transactions', label: 'Lançamentos' },
-      { href: '/categories',   label: 'Categorias' },
-    ],
-  },
-  {
-    href: '/budgets', label: 'Planejar', icon: PieChart, badge: 'alerts',
-    children: [
-      { href: '/budgets',  label: 'Orçamentos' },
-      { href: '/alerts',   label: 'Contas e receitas fixas', badge: 'alerts' },
-      { href: '/previsao', label: 'Previsão' },
-    ],
-  },
-  {
-    href: '/accounts', label: 'Patrimônio', icon: Wallet,
-    children: [
-      { href: '/accounts',        label: 'Contas' },
-      { href: '/investments',     label: 'Investimentos' },
-      { href: '/goals',           label: 'Metas' },
-      { href: '/lista-de-sonhos', label: 'Lista de Sonhos' },
-    ],
-  },
-  { href: '/reports', label: 'Relatórios', icon: BarChart2 },
-]
+import { PF_NAV, isActive, type NavItem } from './pf-nav'
 
 const PJ_NAV: NavItem[] = [
   { href: '/dashboard',     label: 'Dashboard',       icon: LayoutDashboard },
@@ -98,11 +60,6 @@ const THEME = {
     linkDefault: 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
     iconDefault: 'text-gray-400',
   },
-}
-
-function isActive(pathname: string, href: string): boolean {
-  if (href === '/transactions') return pathname === '/transactions'
-  return pathname === href || pathname.startsWith(href + '/')
 }
 
 function isItemActive(pathname: string, item: NavItem): boolean {

@@ -600,7 +600,7 @@ function GoalsWidget({ activeGoals }: { activeGoals: GoalWithProgress[] }) {
           <h2 className="text-sm font-semibold text-gray-900">Metas em progresso</h2>
         </div>
         <Link
-          href="/goals"
+          href="/objetivos"
           className="text-xs text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1"
         >
           Ver todas <ArrowRight className="w-3 h-3" />
@@ -610,7 +610,7 @@ function GoalsWidget({ activeGoals }: { activeGoals: GoalWithProgress[] }) {
       {goals.length === 0 ? (
         <div className="py-10 text-center">
           <p className="text-sm text-gray-400 mb-2">Nenhuma meta ativa.</p>
-          <Link href="/goals" className="text-xs text-emerald-600 hover:text-emerald-700 font-medium">
+          <Link href="/objetivos" className="text-xs text-emerald-600 hover:text-emerald-700 font-medium">
             Criar primeira meta
           </Link>
         </div>

@@ -48,6 +48,8 @@ export interface MeuMesInput {
   liquidBalance: number
   /** Alertas de despesa ativos (contas fixas). */
   fixedBills: FixedBill[]
+  /** id da categoria → natureza 50/30/20 (só as mães têm). Opcional. */
+  natures?: Map<string, string | null>
 }
 
 export interface CategoryTotal {
@@ -77,6 +79,14 @@ export interface HealthIndicator {
   status: IndicatorStatus
 }
 
+export type NatureKey = 'essencial' | 'estilo_de_vida' | 'financeiro' | 'none'
+
+/** Gasto médio mensal (3 meses) por natureza, e a renda média como base. */
+export interface NatureSplit {
+  base: number
+  amounts: Record<NatureKey, number>
+}
+
 export interface MeuMes {
   isCurrentMonth: boolean
   current: PeriodTotals
@@ -86,6 +96,8 @@ export interface MeuMes {
   expensesByCategory: CategoryTotal[]
   uncategorizedExpenses: number
   health: { level: HealthLevel; headline: string; indicators: HealthIndicator[] }
+  /** null quando nenhuma categoria tem natureza (coluna ainda não preenchida). */
+  natureSplit: NatureSplit | null
 }
 
 // ─── Metas aprovadas (dez/2026) ───────────────────────────────────────────────
@@ -174,6 +186,28 @@ const MONTHLY_FACTOR: Record<AlertFrequency, number> = {
 
 export function monthlyFixedBills(bills: FixedBill[]): number {
   return bills.reduce((sum, b) => sum + Number(b.amount ?? 0) * (MONTHLY_FACTOR[b.frequency] ?? 1), 0)
+}
+
+export function splitByNature(
+  txs: MeuMesTx[],
+  natures: Map<string, string | null>,
+  months: number,
+  base: number,
+): NatureSplit | null {
+  const amounts: Record<NatureKey, number> = { essencial: 0, estilo_de_vida: 0, financeiro: 0, none: 0 }
+  let tagged = false
+  for (const t of txs) {
+    if (t.type !== 'expense') continue
+    const cat = t.category
+    // A natureza é da mãe; subcategoria herda.
+    const raw = (cat?.parent_id ? natures.get(cat.parent_id) : null) ?? (cat ? natures.get(cat.id) : null) ?? null
+    const key: NatureKey = raw === 'essencial' || raw === 'estilo_de_vida' || raw === 'financeiro' ? raw : 'none'
+    if (key !== 'none') tagged = true
+    amounts[key] += Number(t.amount)
+  }
+  if (!tagged || months === 0) return null
+  for (const k of Object.keys(amounts) as NatureKey[]) amounts[k] /= months
+  return { base, amounts }
 }
 
 // ─── Saúde ────────────────────────────────────────────────────────────────────
@@ -287,6 +321,7 @@ export function buildMeuMes(input: MeuMesInput): MeuMes {
     expensesByCategory: groupByParent(expenseTx, parents),
     uncategorizedExpenses: expenseTx.filter(t => !t.category).reduce((s, t) => s + Number(t.amount), 0),
     health: computeHealth(average.income, average.expenses, input.liquidBalance, monthlyFixedBills(input.fixedBills)),
+    natureSplit: input.natures ? splitByNature(filled.flat(), input.natures, n, average.income) : null,
   }
 }
 

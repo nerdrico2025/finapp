@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-export const metadata: Metadata = { title: 'Alertas' }
+export const metadata: Metadata = { title: 'Contas e receitas fixas' }
 
 import { Suspense } from 'react'
 import { getBillAlerts, getUpcomingAlerts } from '@/lib/actions/billAlerts'

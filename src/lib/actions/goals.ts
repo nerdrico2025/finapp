@@ -92,6 +92,7 @@ export async function createGoal(formData: GoalFormData) {
 
   if (error) return { error: error.message }
   revalidatePath('/goals')
+  revalidatePath('/objetivos')
   return { error: null }
 }
 
@@ -117,6 +118,7 @@ export async function updateGoal(id: string, formData: Partial<GoalFormData>) {
 
   if (error) return { error: error.message }
   revalidatePath('/goals')
+  revalidatePath('/objetivos')
   return { error: null }
 }
 
@@ -149,6 +151,7 @@ export async function contributeToGoal(id: string, amount: number) {
 
   if (error) return { error: error.message }
   revalidatePath('/goals')
+  revalidatePath('/objetivos')
   return { error: null, completed: isComplete }
 }
 
@@ -166,6 +169,7 @@ export async function completeGoal(id: string) {
 
   if (error) return { error: error.message }
   revalidatePath('/goals')
+  revalidatePath('/objetivos')
   return { error: null }
 }
 
@@ -183,5 +187,6 @@ export async function deleteGoal(id: string) {
 
   if (error) return { error: error.message }
   revalidatePath('/goals')
+  revalidatePath('/objetivos')
   return { error: null }
 }

@@ -2,12 +2,14 @@ import type { Metadata } from 'next'
 export const metadata: Metadata = { title: 'Relatórios' }
 
 import { TrendingUp, TrendingDown, ArrowLeftRight } from 'lucide-react'
+import Link from 'next/link'
 import {
-  getMonthlySummary,
-  getExpensesByCategory,
-  getIncomeByCategory,
+  getSummaryForRange,
+  getExpensesByCategoryForRange,
+  getIncomeByCategoryForRange,
   getMonthlyOverview,
 } from '@/lib/actions/dashboard'
+import { PERIOD_OPTIONS, parsePeriodKey, resolvePeriod } from '@/lib/reports/period'
 import { getBudgetsWithSpending } from '@/lib/actions/budgets'
 import { ExpensesByCategoryChart } from '@/components/charts/ExpensesByCategoryChart'
 import { MonthlyOverviewChart } from '@/components/charts/MonthlyOverviewChart'
@@ -20,7 +22,7 @@ import { cn } from '@/lib/utils/cn'
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: { month?: string; year?: string }
+  searchParams: { month?: string; year?: string; periodo?: string }
 }) {
   const now = new Date()
   const currentMonth = now.getMonth() + 1
@@ -36,13 +38,18 @@ export default async function ReportsPage({
     year  = currentYear
   }
 
+  const period = resolvePeriod(parsePeriodKey(searchParams.periodo), month, year, { month: currentMonth, year: currentYear })
+  const isMonth = period.key === 'mes'
+  const chartMonths = Math.max(6, period.months)
+
   const [summary, expensesByCategory, incomeByCategory, monthlyOverview, { data: budgets }] =
     await Promise.all([
-      getMonthlySummary(month, year),
-      getExpensesByCategory(month, year),
-      getIncomeByCategory(month, year),
-      getMonthlyOverview(),
-      getBudgetsWithSpending(month, year),
+      getSummaryForRange(period),
+      getExpensesByCategoryForRange(period),
+      getIncomeByCategoryForRange(period),
+      getMonthlyOverview(chartMonths, period.end),
+      // Orçamento é mensal: só faz sentido comparar no modo "Mês".
+      isMonth ? getBudgetsWithSpending(month, year) : Promise.resolve({ data: [] }),
     ])
 
   const totalExpenses = expensesByCategory.reduce((s, c) => s + c.amount, 0)
@@ -54,9 +61,30 @@ export default async function ReportsPage({
     <UpgradeGate feature="canAccessReports">
     <div className="space-y-6">
       {/* ── Header ───────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-2xl font-semibold text-gray-900">Relatórios</h1>
-        <MonthNavigator month={month} year={year} basePath="/reports" />
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div>
+          <p className="text-sm text-gray-500">{period.label}</p>
+          <h1 className="text-2xl font-semibold text-gray-900">Relatórios</h1>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <div role="tablist" aria-label="Período" className="inline-flex gap-1 rounded-xl bg-gray-100 p-1">
+            {PERIOD_OPTIONS.map(o => (
+              <Link
+                key={o.key}
+                role="tab"
+                aria-selected={period.key === o.key}
+                href={o.key === 'mes' ? `/reports?month=${month}&year=${year}` : `/reports?periodo=${o.key}`}
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-sm transition-colors',
+                  period.key === o.key ? 'bg-white font-semibold text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800',
+                )}
+              >
+                {o.label}
+              </Link>
+            ))}
+          </div>
+          {isMonth && <MonthNavigator month={month} year={year} basePath="/reports" highlightPast />}
+        </div>
       </div>
 
       {/* ── Summary Cards ────────────────────────────────────────────────── */}
@@ -90,7 +118,7 @@ export default async function ReportsPage({
       {/* ── Bar chart ────────────────────────────────────────────────────── */}
       <div className="bg-white rounded-2xl border border-gray-100 p-5">
         <h2 className="text-sm font-semibold text-gray-900 mb-4">
-          Receitas vs Despesas — últimos 6 meses
+          Receitas vs Despesas — {chartMonths} meses até {period.label.split(' a ').pop()}
         </h2>
         <div className="h-64">
           <MonthlyOverviewChart data={monthlyOverview} />

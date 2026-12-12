@@ -165,6 +165,9 @@ export function TransactionsClient({
   const expenseTotal = totalExpenses
 
   const yearsRange = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i)
+  const today = new Date()
+  const isCurrentMonth = filters.month === today.getMonth() + 1 && filters.year === today.getFullYear()
+  const monthLabel = `${MONTHS[filters.month - 1]} ${filters.year}`
 
   return (
     <>
@@ -172,9 +175,26 @@ export function TransactionsClient({
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">Transações</h1>
+            <h1 className="text-2xl font-semibold text-gray-900">
+              Transações{' '}
+              <span className={isCurrentMonth ? 'text-gray-400 font-normal' : 'text-amber-700'}>
+                · {monthLabel}
+              </span>
+            </h1>
             <p className="mt-0.5 text-sm text-gray-500">
-              {totalCount} transações em {MONTHS[filters.month - 1]} {filters.year}
+              {totalCount} transações
+              {!isCurrentMonth && (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    onClick={() => pushFilters({ month: today.getMonth() + 1, year: today.getFullYear() })}
+                    className="font-medium text-emerald-700 hover:text-emerald-800"
+                  >
+                    Voltar para o mês atual
+                  </button>
+                </>
+              )}
             </p>
           </div>
           <div className="flex gap-2">
@@ -220,8 +240,11 @@ export function TransactionsClient({
         {/* Month/Year nav + summary */}
         <div className="bg-white rounded-2xl border border-gray-100 p-4">
           <div className="flex items-center gap-3 flex-wrap">
-            {/* Month navigator */}
-            <div className="flex items-center gap-1">
+            {/* Month navigator — âmbar quando não é o mês atual */}
+            <div className={cn(
+              'flex items-center gap-1 rounded-xl',
+              !isCurrentMonth && 'bg-amber-50 ring-2 ring-amber-400 px-1 py-0.5',
+            )}>
               <button
                 onClick={() => {
                   const prev = filters.month === 1
