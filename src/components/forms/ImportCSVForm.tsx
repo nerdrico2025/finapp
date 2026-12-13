@@ -38,6 +38,8 @@ import { detectNectonWorkbook, parseNectonWorkbook, type Workbook } from '@/lib/
 import { MERCADOPAGO_ID_PREFIX, MERCADOPAGO_PROFILE_NAME } from '@/lib/import/profiles/mercadopago'
 import { collectBankIds, dropKnownBankIds } from '@/lib/import/known-ids'
 import { withOccurrenceSalts } from '@/lib/import/occurrence-salt'
+import { NECTON_ID_PREFIX, type StatementPosition } from '@/lib/import/profiles/necton'
+import { parseStatementPositionAction, saveInvestmentPosition } from '@/lib/actions/investment-positions'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -253,6 +255,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   const [rawRows, setRawRows] = useState<string[][]>([])
   const [colMap, setColMap] = useState<ColumnMapping>({ dateIdx: -1, descIdx: -1, desc2Idx: -1, amountIdx: -1, creditIdx: -1, debitIdx: -1 })
   const [selectedAccount, setSelectedAccount] = useState(accounts[0]?.id ?? '')
+  /** Posição da carteira lida do extrato (Necton PDF); gravada com a importação. */
+  const [statementPosition, setStatementPosition] = useState<StatementPosition | null>(null)
+  const positionRef = useRef<StatementPosition | null>(null)
   const [importing, setImporting] = useState(false)
   const [suggestingAi, setSuggestingAi] = useState(false)
   /** Motivo curto quando a IA falhou nesta importação (faixa única na prévia). */
@@ -366,6 +371,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setBalanceBrokenAt(null)
     setProfileName(null)
     setInvoiceCheck(null)
+    setStatementPosition(null); positionRef.current = null
     setStep('parsing')
 
     try {
@@ -492,6 +498,10 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           setProfileName(MERCADOPAGO_PROFILE_NAME)
         }
         if (rawParsed.some(r => typeof r.balance === 'number')) runBalanceCheck(rawParsed)
+        if (rawParsed.some(r => r.bankTransactionId?.startsWith(NECTON_ID_PREFIX))) {
+          const position = await parseStatementPositionAction(fd).catch(() => null)
+          setStatementPosition(position); positionRef.current = position
+        }
         await showPreview(rawParsed)
       }
     } catch (err) {
@@ -531,7 +541,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     const { rows: filteredParsed, skipped: skippedKnown } = dropKnownBankIds(rawParsed, knownIds)
 
     if (skippedKnown > 0 && !filteredParsed.length) {
-      setParseError(`Todas as ${skippedKnown} transações do arquivo já haviam sido importadas anteriormente (mesmo identificador do banco).`)
+      const savedPosition = await savePositionIfAny()
+      setParseError(`Todas as ${skippedKnown} transações do arquivo já haviam sido importadas anteriormente (mesmo identificador do banco).`
+        + (savedPosition ? ` A posição da carteira em ${formatDate(savedPosition.referenceDate)} (${formatCurrency(savedPosition.total)}) foi salva no patrimônio.` : ''))
       setStep('idle'); return
     }
 
@@ -541,6 +553,22 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setStep('preview')
     runAiSuggestions(parsed)
     runImportChecks(parsed)
+  }
+
+  /** Grava a posição lida do extrato na conta escolhida. Devolve a posição gravada. */
+  async function savePositionIfAny(): Promise<StatementPosition | null> {
+    const position = positionRef.current
+    if (!position || !selectedAccount) return null
+    const res = await saveInvestmentPosition(selectedAccount, position).catch(() => null)
+    if (res?.tableMissing) {
+      toast.error('Para guardar a carteira, rode a migração 20261213003_investment_positions.sql no Supabase.')
+      return null
+    }
+    if (!res || res.error) {
+      toast.error(`Não consegui salvar a posição da carteira${res?.error ? `: ${res.error}` : ''}.`)
+      return null
+    }
+    return position
   }
 
   async function runAiSuggestions(rows: EditableRow[]) {
@@ -718,6 +746,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       }
     })
     const res = await importTransactions(valid)
+    await savePositionIfAny()
 
     // Learn rules for confirmed rows that have a category — mas não a partir
     // de sugestões de baixa confiança que o usuário não revisou/confirmou:
@@ -746,6 +775,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setBalanceBrokenAt(null)
     setProfileName(null)
     setInvoiceCheck(null)
+    setStatementPosition(null); positionRef.current = null
     setAiUnavailable(null)
     if (fileRef.current) fileRef.current.value = ''
   }
@@ -1058,6 +1088,15 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                 {investmentCount} movimentaç{investmentCount > 1 ? 'ões' : 'ão'} de investimento (Aplicação/Resgate): compra e venda de ativos, aplicação e resgate mexem no saldo da conta, mas não entram como receita nem despesa. O lucro ou prejuízo das operações fica em Investimentos → Operações.
               </p>
             </div>
+          )}
+
+          {statementPosition && (
+            <p className="mb-3 text-xs text-gray-600">
+              Carteira em {formatDate(statementPosition.referenceDate)}:{' '}
+              <strong className="tabular-nums">{formatCurrency(statementPosition.total)}</strong>
+              {' '}({statementPosition.breakdown.map(b => `${b.label} ${formatCurrency(b.amount)}`).join(' · ')}).
+              {' '}Fica salva junto com a importação e entra no patrimônio, fora do saldo da conta.
+            </p>
           )}
 
           {balanceCheck && (balanceCheck.ok ? (

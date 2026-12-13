@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import * as XLSX from 'xlsx'
 import {
-  detectNectonWorkbook, parseNectonWorkbook, detectNectonPdf, parseNectonPdf, cellToIsoDate, classifyNectonMovement,
+  detectNectonWorkbook, parseNectonWorkbook, detectNectonPdf, parseNectonPdf, parseNectonPdfPosition, cellToIsoDate, classifyNectonMovement,
   NECTON_ID_PREFIX, NECTON_PROVISIONED_WARNING, RENDIMENTOS_CATEGORY, type Workbook,
 } from './necton'
 import { checkBalanceChain } from './sicredi'
@@ -192,5 +192,38 @@ describe('parseNectonPdf', () => {
     expect(rows[1].investment).toBe(true)
     expect(rows[2].categoryHint).toBe('Rendimentos')
     expect(rows[0].bankTransactionId).toBe('necton:1234567:2026-10-23:60000:60000')
+  })
+})
+
+describe('parseNectonPdfPosition', () => {
+  const pdf = [
+    'Extrato d\u0000 Cont\u0000 Investimento',
+    'Sumário - Distribuição em 30/11/26',
+    'Mercados \tSaldo Bruto R$ 31/10/26 \tSaldo Líquido R$ 31/10/26 2 \tSaldo Bruto R$ 30/11/26 \tSaldo Líquido R$ 30/11/26 1',
+    'Rend\u0000 Variável \t7.654,00 \t7.654,00 \t8.693,47 \t8.693,47',
+    'Cont\u0000 Corrente \t4.417,10 \t4.417,10 \t2.885,00 \t2.885,00',
+    'Valores em Trânsito \t-890,26 \t-890,26 \t459,38 \t459,38',
+    'Derivativos \t449,80 \t449,80 \t59,37 \t59,37',
+    'Total \t11.630,64 \t11.630,64 \t12.097,22 \t12.097,22',
+    'SAC: (11) 3292-1400',
+  ].join('\n')
+
+  it('soma a carteira do fim do período, sem a conta corrente', () => {
+    const p = parseNectonPdfPosition(pdf)
+    expect(p).toEqual({
+      referenceDate: '2026-11-30',
+      total: 9212.22,
+      breakdown: [
+        { label: 'Renda Variável', amount: 8693.47 },
+        { label: 'Valores em Trânsito', amount: 459.38 },
+        { label: 'Derivativos', amount: 59.37 },
+      ],
+    })
+  })
+
+  it('primeiro mês sem saldo anterior ("-") e PDF sem sumário', () => {
+    const first = pdf.replace('7.654,00 \t7.654,00', '- \t-')
+    expect(parseNectonPdfPosition(first)?.breakdown[0]).toEqual({ label: 'Renda Variável', amount: 8693.47 })
+    expect(parseNectonPdfPosition('Extrato qualquer\nsem sumário')).toBeNull()
   })
 })

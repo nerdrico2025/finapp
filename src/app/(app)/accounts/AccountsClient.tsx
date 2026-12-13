@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { formatCurrency } from '@/lib/utils/format'
+import { formatCurrency, formatDate } from '@/lib/utils/format'
 import { createAccount, updateAccount, deleteAccount, getAccountUsage, setAccountActive } from '@/lib/actions/accounts'
 import { AccountForm, type AccountFormValues } from '@/components/forms/AccountForm'
 import { UpgradePrompt } from '@/components/ui/UpgradePrompt'
@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils/cn'
 import { computeNetWorth, groupAccountsBySection } from '@/lib/accounts/balance'
 import { hasMovement, type AccountUsage } from '@/lib/accounts/usage'
 import type { Account, AccountType } from '@/types'
+import type { LatestPosition } from '@/lib/actions/investment-positions'
 import { useRouter } from 'next/navigation'
 
 const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
@@ -53,6 +54,8 @@ interface Props {
   accounts: Account[]
   inactiveAccounts: Account[]
   totalBalance: number
+  /** Última posição da carteira por conta (id → posição). */
+  positions?: Record<string, LatestPosition>
 }
 
 type ModalState =
@@ -62,7 +65,7 @@ type ModalState =
   | { type: 'delete'; account: Account }
   | { type: 'hide'; account: Account }
 
-export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total }: Props) {
+export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total, positions = {} }: Props) {
   const [modal, setModal] = useState<ModalState>({ type: 'closed' })
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -207,7 +210,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
           </div>
         </div>
 
-        {accounts.length > 0 && <NetWorthHero accounts={accounts} />}
+        {accounts.length > 0 && <NetWorthHero accounts={accounts} positions={positions} />}
 
         {/* Grid */}
         {accounts.length === 0 && inactiveAccounts.length === 0 ? (
@@ -256,6 +259,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
                         <AccountCard
                           key={account.id}
                           account={account}
+                          position={positions[account.id]}
                           onEdit={() => setModal({ type: 'edit', account })}
                           onDelete={() => openDelete(account)}
                           onHide={() => openHide(account)}
@@ -471,11 +475,13 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
 
 function AccountCard({
   account,
+  position,
   onEdit,
   onDelete,
   onHide,
 }: {
   account: Account
+  position?: LatestPosition
   onEdit: () => void
   onDelete: () => void
   onHide: () => void
@@ -535,6 +541,12 @@ function AccountCard({
         <p className={cn('text-xl font-bold', isNegative ? 'text-red-600' : 'text-gray-900')}>
           {formatCurrency(account.balance)}
         </p>
+        {position && (
+          <p className="mt-1 text-xs text-gray-500" title={position.breakdown.map(b => `${b.label}: ${formatCurrency(b.amount)}`).join(' · ')}>
+            + Carteira <strong className="tabular-nums text-gray-700">{formatCurrency(position.total)}</strong>
+            {' '}em {formatDate(position.referenceDate)}
+          </p>
+        )}
       </div>
 
       {account.color && (
@@ -579,11 +591,12 @@ function Modal({
 
 // ─── Patrimônio líquido ───────────────────────────────────────────────────────
 
-function NetWorthHero({ accounts }: { accounts: Account[] }) {
-  const nw = computeNetWorth(accounts)
+function NetWorthHero({ accounts, positions }: { accounts: Account[]; positions: Record<string, LatestPosition> }) {
+  const nw = computeNetWorth(accounts, Object.fromEntries(Object.entries(positions).map(([id, p]) => [id, p.total])))
   const parts = [
     { key: 'cash', label: 'Em conta', value: nw.cash, color: 'bg-emerald-400', dot: 'text-emerald-400' },
-    { key: 'invested', label: 'Investido', value: nw.invested, color: 'bg-blue-400', dot: 'text-blue-400' },
+    { key: 'invested', label: 'Caixa nas corretoras', value: nw.invested, color: 'bg-blue-400', dot: 'text-blue-400' },
+    { key: 'positions', label: 'Ações e opções', value: nw.positions, color: 'bg-indigo-400', dot: 'text-indigo-400' },
     { key: 'other', label: 'Outras', value: nw.other, color: 'bg-gray-400', dot: 'text-gray-400' },
     { key: 'cards', label: 'Cartões a pagar', value: nw.cards, color: 'bg-red-400', dot: 'text-red-400' },
   ].filter(p => Math.abs(p.value) >= 0.01)
@@ -596,7 +609,7 @@ function NetWorthHero({ accounts }: { accounts: Account[] }) {
         <p className={cn('mt-1 text-4xl font-bold tabular-nums', nw.total < 0 && 'text-red-300')}>
           {formatCurrency(nw.total)}
         </p>
-        <p className="mt-1 text-xs text-emerald-100/80">Todas as contas ativas, com investimentos e cartões.</p>
+        <p className="mt-1 text-xs text-emerald-100/80">Todas as contas ativas, com investimentos (caixa e carteira) e cartões.</p>
       </div>
       {scale > 0 && (
         <div className="flex h-3 gap-0.5 overflow-hidden rounded-full">
