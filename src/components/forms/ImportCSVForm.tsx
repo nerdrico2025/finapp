@@ -306,6 +306,15 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     }))
   }
 
+  /** Transferências sem conta destino: mesma conta para todas, ou viram receita/despesa. */
+  function resolveUnassigned(accountId: string | null) {
+    setEditableRows(rows => rows.map(r => {
+      if (r.error || !needsDestination(r.transfer)) return r
+      const next = accountId ? chooseDestination(r.transfer, accountId) : clearTransfer(r.transfer)
+      return { ...r, transfer: next, checked: checkedAfterTransferEdit(r, r.transfer, next) }
+    }))
+  }
+
   /** Controle de tipo da linha: Receita / Despesa / Transferência. */
   function chooseRowKind(idx: number, choice: RowKind) {
     const row = editableRows[idx]
@@ -625,6 +634,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           description: r.description,
           amount: r.type === 'expense' ? -Math.abs(r.amount) : Math.abs(r.amount),
           categoryId: r.categoryId,
+          bankTransactionId: r.bankTransactionId,
         })),
         accountId
       )
@@ -1079,8 +1089,37 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                   Não entram como receita nem despesa.
                   {absorbedCount > 0 && ` ${absorbedCount} já registrada${absorbedCount > 1 ? 's' : ''} via transferência — só ${absorbedCount > 1 ? 'serão confirmadas' : 'será confirmada'}, sem linha nova.`}
                   {ambiguousCount > 0 && ` ${ambiguousCount} com mais de um par possível — escolha o par na coluna "Conta destino", ou ${ambiguousCount > 1 ? 'entrarão' : 'entrará'} como receita/despesa.`}
-                  {unassignedCount > 0 && ` ${unassignedCount} sem conta destino — escolha a conta na coluna "Conta destino" (ou mude o tipo para receita/despesa); sem isso ${unassignedCount > 1 ? 'não serão importadas' : 'não será importada'}.`}
                 </p>
+              </div>
+            </div>
+          )}
+
+          {!checkingTransfers && unassignedCount > 0 && (
+            <div className="mb-3 rounded-lg bg-amber-50 border border-amber-300 px-4 py-3">
+              <p className="text-sm font-semibold text-amber-900">
+                {unassignedCount} {unassignedCount > 1 ? 'transferências' : 'transferência'} sem conta destino
+              </p>
+              <p className="text-xs text-amber-800 mt-0.5">
+                {unassignedCount > 1 ? 'Essas linhas citam' : 'Essa linha cita'} o seu nome (Pix entre contas suas).
+                Escolha a conta na coluna &quot;Conta destino&quot; de cada uma, ou resolva todas de uma vez.
+                Sem isso o saldo da conta fica errado, por isso a importação fica bloqueada.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <select
+                  value=""
+                  onChange={e => { if (e.target.value) resolveUnassigned(e.target.value) }}
+                  className="rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-xs text-gray-700"
+                >
+                  <option value="">Mesma conta destino para todas…</option>
+                  {otherAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => resolveUnassigned(null)}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  Importar como receita/despesa
+                </button>
               </div>
             </div>
           )}
@@ -1406,12 +1445,14 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         {step === 'preview' && (
           <button
             onClick={handleImport}
-            disabled={(checkedRows.length === 0 && absorbedCount === 0) || !selectedAccount || importing}
+            disabled={(checkedRows.length === 0 && absorbedCount === 0) || !selectedAccount || importing || unassignedCount > 0}
             className="flex-1 flex justify-center items-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-sm font-medium rounded-lg transition-colors"
           >
             {importing
               ? <><Loader2 className="w-4 h-4 animate-spin" /> Importando…</>
-              : `Importar ${checkedRows.length} transações`
+              : unassignedCount > 0
+                ? `Escolha a conta de ${unassignedCount} ${unassignedCount > 1 ? 'transferências' : 'transferência'}`
+                : `Importar ${checkedRows.length} transações`
             }
           </button>
         )}

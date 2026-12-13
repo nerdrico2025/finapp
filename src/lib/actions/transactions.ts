@@ -13,6 +13,7 @@ import {
   scoreDuplicate,
   isDuplicateCandidate,
   addDays,
+  distinctBankIds,
   DUP_DATE_WINDOW_DAYS,
   DUP_SCORE_THRESHOLD,
   type DuplicateMatch,
@@ -111,6 +112,7 @@ type CandidateRow = {
   type: string
   category_id: string | null
   category: { name: string } | { name: string }[] | null
+  bank_transaction_id?: string | null
 }
 
 function categoryName(row: CandidateRow): string | null {
@@ -562,6 +564,8 @@ export interface ImportDupInput {
   description: string
   amount: number // signed: negative = expense, positive = income
   categoryId?: string | null
+  /** ID do banco (FITID, "sicredi:<id>"...). IDs diferentes = lançamentos diferentes. */
+  bankTransactionId?: string | null
 }
 
 /**
@@ -627,7 +631,7 @@ export async function findImportDuplicates(
 
   let query = supabase
     .from('transactions')
-    .select('id, date, amount, description, type, category_id, category:categories(name)')
+    .select('id, date, amount, description, type, category_id, bank_transaction_id, category:categories(name)')
     .eq('user_id', user.id)
     .eq('is_mirror', false)
     .gte('date', from)
@@ -652,6 +656,7 @@ export async function findImportDuplicates(
     // 1. Best match among already-saved transactions.
     let best: DuplicateMatch | null = null
     for (const row of existing) {
+      if (distinctBankIds(r.bankTransactionId, row.bank_transaction_id)) continue
       const { score, reasons } = scoreDuplicate(input, {
         type: row.type,
         amount: row.amount,
@@ -677,6 +682,7 @@ export async function findImportDuplicates(
     if (!best) {
       for (const { r: prev, i: j } of valid) {
         if (j >= i) break
+        if (distinctBankIds(r.bankTransactionId, prev.bankTransactionId)) continue
         if (isDuplicateCandidate(input, {
           type: prev.amount >= 0 ? 'income' : 'expense',
           amount: prev.amount,
