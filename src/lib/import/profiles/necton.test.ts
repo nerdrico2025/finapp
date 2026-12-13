@@ -218,6 +218,11 @@ describe('parseNectonPdfPosition', () => {
         { label: 'Valores em Trânsito', amount: 459.38 },
         { label: 'Derivativos', amount: 59.37 },
       ],
+      periodStart: '2026-10-31',
+      startTotal: 11630.64,
+      endTotal: 12097.22,
+      netFlows: 0,
+      inflows: 0,
     })
   })
 
@@ -225,5 +230,18 @@ describe('parseNectonPdfPosition', () => {
     const first = pdf.replace('7.654,00 \t7.654,00', '- \t-')
     expect(parseNectonPdfPosition(first)?.breakdown[0]).toEqual({ label: 'Renda Variável', amount: 8693.47 })
     expect(parseNectonPdfPosition('Extrato qualquer\nsem sumário')).toBeNull()
+  })
+
+  it('aportes e retiradas vêm dos Pix/TED da conta corrente', () => {
+    const withMoves = pdf + '\n' + [
+      'Conta corrente - Movimentação',
+      '26/11/26\tENVIO TRANSFERÊNCIA - RAFAEL S CRUZ\t-500,00\t1.267,50',
+      '27/11/26\tTRANSFERÊNCIA A CRÉDITO VIA PIX - RAFAEL SIQUEIRA CRUZ\t200,00\t1.467,50',
+      '27/11/26\tLIQ BOLSA (Operacoes)- Pregão:26/11/2026\t489,87\t1.957,37',
+      'Total de',
+    ].join('\n')
+    const p = parseNectonPdfPosition(withMoves)
+    expect(p?.netFlows).toBe(-300)
+    expect(p?.inflows).toBe(200)
   })
 })

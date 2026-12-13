@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getActiveEntityId } from '@/lib/entity'
 import { extractPdfText } from '@/lib/import/pdf-text'
 import { detectNectonPdf, parseNectonPdfPosition, type StatementPosition } from '@/lib/import/profiles/necton'
+import { computePortfolioReturn, type PortfolioReturn, type StatementPeriod } from '@/lib/investments/portfolio-return'
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
 
@@ -16,7 +17,12 @@ function table(supabase: Supabase, name: string) {
 }
 
 function isMissingTable(error: { code?: string; message?: string } | null): boolean {
-  return !!error && (error.code === '42P01' || error.code === 'PGRST205' || /investment_positions/.test(error.message ?? ''))
+  return !!error && (error.code === '42P01' || error.code === 'PGRST205' || /relation .*investment_positions/.test(error.message ?? ''))
+}
+
+/** Colunas da rentabilidade (migração 20261213004) ainda não criadas. */
+function isMissingColumn(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === '42703' || error.code === 'PGRST204' || /(start_total|end_total|net_flows|inflows|period_start)/.test(error.message ?? ''))
 }
 
 export interface LatestPosition {
@@ -50,7 +56,7 @@ export async function saveInvestmentPosition(
     .from('accounts').select('id, entity_id').eq('id', accountId).eq('user_id', user.id).maybeSingle()
   if (!account) return { error: 'Conta não encontrada', tableMissing: false }
 
-  const { error } = await table(supabase, 'investment_positions').upsert({
+  const base = {
     user_id: user.id,
     entity_id: (account as { entity_id: string | null }).entity_id,
     account_id: accountId,
@@ -59,7 +65,20 @@ export async function saveInvestmentPosition(
     breakdown: position.breakdown,
     source: 'statement',
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'account_id,reference_date' })
+  }
+  const withReturn = {
+    ...base,
+    period_start: position.periodStart ?? null,
+    start_total: position.startTotal ?? null,
+    end_total: position.endTotal ?? null,
+    net_flows: position.netFlows ?? null,
+    inflows: position.inflows ?? null,
+  }
+  let { error } = await table(supabase, 'investment_positions').upsert(withReturn, { onConflict: 'account_id,reference_date' })
+  // Sem a migração da rentabilidade, grava ao menos a carteira.
+  if (error && isMissingColumn(error)) {
+    ({ error } = await table(supabase, 'investment_positions').upsert(base, { onConflict: 'account_id,reference_date' }))
+  }
 
   if (error) return { error: isMissingTable(error) ? null : error.message, tableMissing: isMissingTable(error) }
   revalidatePath('/accounts')
@@ -89,4 +108,37 @@ export async function getLatestInvestmentPositions(): Promise<{ positions: Recor
     positions[r.account_id] = { referenceDate: r.reference_date, total: Number(r.total), breakdown: r.breakdown ?? [] }
   }
   return { positions, tableMissing: false }
+}
+
+/**
+ * Rentabilidade da carteira inteira, mês a mês, com os extratos já
+ * importados. returnMissing = faltam as colunas da migração 20261213004.
+ */
+export async function getPortfolioReturn(): Promise<PortfolioReturn & { returnMissing: boolean }> {
+  const empty = { months: [], totalGain: 0, totalPct: null, returnMissing: false }
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return empty
+  const entityId = await getActiveEntityId(supabase, user.id)
+
+  let q = table(supabase, 'investment_positions')
+    .select('account_id, reference_date, start_total, end_total, net_flows, inflows')
+    .eq('user_id', user.id)
+    .not('end_total', 'is', null)
+    .order('reference_date', { ascending: true })
+    .limit(1000)
+  if (entityId) q = q.eq('entity_id', entityId)
+  const { data, error } = await q
+  if (error) return { ...empty, returnMissing: isMissingColumn(error) }
+
+  type Row = { account_id: string; reference_date: string; start_total: number | null; end_total: number; net_flows: number | null; inflows: number | null }
+  const periods: StatementPeriod[] = ((data ?? []) as Row[]).map(r => ({
+    accountId: r.account_id,
+    referenceDate: r.reference_date,
+    startTotal: Number(r.start_total ?? 0),
+    endTotal: Number(r.end_total),
+    netFlows: Number(r.net_flows ?? 0),
+    inflows: Number(r.inflows ?? 0),
+  }))
+  return { ...computePortfolioReturn(periods), returnMissing: false }
 }

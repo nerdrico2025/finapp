@@ -22,12 +22,15 @@ import { UpgradeGate } from '@/components/ui/UpgradeGate'
 import type { Account, Category, TradeOperation } from '@/types'
 import type { InvestmentData, HistoryPoint } from '@/lib/actions/investments'
 import { isInvestmentType, TRANSACTION_TYPE_LABEL } from '@/lib/transactions/kind'
+import { PortfolioReturnCard } from './PortfolioReturnCard'
+import type { PortfolioReturn } from '@/lib/investments/portfolio-return'
 
 interface Props {
   investmentData: InvestmentData
   allAccounts: Account[]
   categories: Category[]
   history: { points: HistoryPoint[]; accountIds: string[] }
+  portfolioReturn?: PortfolioReturn & { returnMissing: boolean }
   initialTrades: TradeOperation[]
   visibleTradeTypes: VisibleTradeTypes
   closeOptionId?: string
@@ -68,7 +71,7 @@ function calcResults(pv: number, pmt: number, r: number) {
   })
 }
 
-export function InvestmentsClient({ investmentData, allAccounts, categories, history, initialTrades, visibleTradeTypes, closeOptionId, openOptionsTab }: Props) {
+export function InvestmentsClient({ investmentData, allAccounts, categories, history, portfolioReturn, initialTrades, visibleTradeTypes, closeOptionId, openOptionsTab }: Props) {
   const router = useRouter()
   const [importOpen, setImportOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<Tab>(closeOptionId || openOptionsTab ? 'trades' : 'portfolio')
@@ -227,6 +230,8 @@ export function InvestmentsClient({ investmentData, allAccounts, categories, his
             </div>
           ) : (
             <>
+              {portfolioReturn && <PortfolioReturnCard data={portfolioReturn} />}
+
               <div className="bg-white rounded-2xl border border-gray-100 p-5">
                 <h2 className="text-sm font-semibold text-gray-900 mb-5">Distribuição do patrimônio</h2>
                 <CategoryDonutChart data={donutData} emptyText="Nenhuma conta de investimento" />

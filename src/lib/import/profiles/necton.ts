@@ -241,6 +241,15 @@ export interface StatementPosition {
   /** Soma das linhas fora a conta corrente. */
   total: number
   breakdown: { label: string; amount: number }[]
+  /** Data do saldo de abertura do sumário (fim do mês anterior). */
+  periodStart?: string
+  /** Total da conta (caixa + carteira) na abertura e no fim do período. */
+  startTotal?: number
+  endTotal?: number
+  /** Pix/TED entre contas próprias no período: + entrou, − saiu. */
+  netFlows?: number
+  /** Só as entradas (aportes), para a base da rentabilidade. */
+  inflows?: number
 }
 
 const SUMMARY_RE = /^sum[aá]rio\s*-\s*distribui[cç][aã]o\s+em\s+(\d{2})\/(\d{2})\/(\d{2,4})/i
@@ -261,11 +270,23 @@ export function parseNectonPdfPosition(text: string): StatementPosition | null {
   const referenceDate = `${year}-${m[2]}-${m[1]}`
 
   const breakdown: StatementPosition['breakdown'] = []
+  let periodStart: string | undefined
+  let startTotal: number | undefined
+  let endTotal: number | undefined
   for (const line of lines.slice(start + 1, start + 30)) {
     const cells = line.split('\t').map(c => c.trim())
     const label = cells[0] ?? ''
-    if (/^mercados$/i.test(label)) continue // cabeçalho
-    if (/^total$/i.test(label) || cells.length < 3) break
+    if (/^mercados$/i.test(label)) { // cabeçalho: "Saldo Bruto R$ 31/10/26" = abertura
+      const d = (cells[1] ?? '').match(/(\d{2})\/(\d{2})\/(\d{2,4})/)
+      if (d) periodStart = `${d[3].length === 2 ? `20${d[3]}` : d[3]}-${d[2]}-${d[1]}`
+      continue
+    }
+    if (/^total$/i.test(label)) {
+      startTotal = brNumber(cells[1] ?? '') ?? 0
+      endTotal = brNumber(cells[3] ?? '') ?? undefined
+      break
+    }
+    if (cells.length < 3) break
     // Colunas: mercado | bruto início | líquido início | bruto fim | líquido fim
     const end = brNumber(cells[3] ?? '') ?? brNumber(cells[cells.length - 2] ?? '')
     if (end === null) continue
@@ -273,6 +294,13 @@ export function parseNectonPdfPosition(text: string): StatementPosition | null {
     breakdown.push({ label, amount: end })
   }
   if (breakdown.length === 0) return null
-  const total = Math.round(breakdown.reduce((s, b) => s + b.amount, 0) * 100) / 100
-  return { referenceDate, total, breakdown }
+  const round = (n: number) => Math.round(n * 100) / 100
+  const total = round(breakdown.reduce((s, b) => s + b.amount, 0))
+  const flows = parseNectonPdf(text).filter(r => r.ownTransfer && !r.error)
+  return {
+    referenceDate, total, breakdown,
+    periodStart, startTotal, endTotal,
+    netFlows: round(flows.reduce((s, r) => s + r.amount, 0)),
+    inflows: round(flows.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0)),
+  }
 }
