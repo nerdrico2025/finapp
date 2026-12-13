@@ -22,6 +22,24 @@ export const KIND_LABEL: Record<InstallmentKind, string> = {
   other: 'Outros',
 }
 
+/**
+ * Dois grandes grupos no painel: compras parceladas (cartão e crediário)
+ * e dívidas de longo prazo (financiamento, consórcio, empréstimo, dívida).
+ */
+export type DebtGroup = 'purchases' | 'debts'
+export const DEBT_GROUPS: DebtGroup[] = ['purchases', 'debts']
+export const GROUP_OF: Record<InstallmentKind, DebtGroup> = {
+  card: 'purchases', purchase: 'purchases',
+  financing: 'debts', consortium: 'debts', loan: 'debts', debt: 'debts', other: 'debts',
+}
+export const GROUP_LABEL: Record<DebtGroup, string> = {
+  purchases: 'Compras',
+  debts: 'Financiamentos e dívidas',
+}
+
+export type GroupTotals = Record<DebtGroup, number>
+const zeroGroups = (): GroupTotals => ({ purchases: 0, debts: 0 })
+
 /** Ordem dos grupos na tela. */
 export const KIND_ORDER: InstallmentKind[] = ['card', 'purchase', 'financing', 'consortium', 'loan', 'debt', 'other']
 
@@ -416,6 +434,7 @@ export interface UpcomingInstallment {
 export interface UpcomingMonth {
   month: string // yyyy-mm
   total: number
+  byGroup: GroupTotals
   items: UpcomingInstallment[]
 }
 
@@ -440,7 +459,11 @@ export function upcomingByMonth(plans: InstallmentPlanSummary[], today: string, 
     const y = Math.floor(idx / 12)
     const m = idx - y * 12 + 1
     items.sort((a, b) => b.amount - a.amount)
-    return { month: `${y}-${String(m).padStart(2, '0')}`, total: round2(items.reduce((s, i) => s + i.amount, 0)), items }
+    const byGroup = zeroGroups()
+    for (const i of items) byGroup[GROUP_OF[i.kind]] += i.amount
+    byGroup.purchases = round2(byGroup.purchases)
+    byGroup.debts = round2(byGroup.debts)
+    return { month: `${y}-${String(m).padStart(2, '0')}`, total: round2(items.reduce((s, i) => s + i.amount, 0)), byGroup, items }
   })
 }
 
@@ -450,6 +473,10 @@ export interface InstallmentsOverview {
   recentlyFinished: InstallmentPlanSummary[]
   totalRemaining: number
   nextMonthTotal: number
+  /** Falta pagar por grupo. */
+  remainingByGroup: GroupTotals
+  /** Parcelamentos em aberto por grupo. */
+  countByGroup: GroupTotals
   upcoming: UpcomingMonth[]
 }
 
@@ -462,7 +489,17 @@ export function buildOverview(plans: InstallmentPlanSummary[], today: string): I
     .filter(p => p.remaining <= 0 && monthIndex(p.lastDue) >= current - 6)
     .sort((a, b) => b.lastDue.localeCompare(a.lastDue))
   const upcoming = upcomingByMonth(active, today, 6)
+  const remainingByGroup = zeroGroups()
+  const countByGroup = zeroGroups()
+  for (const p of active) {
+    remainingByGroup[GROUP_OF[p.kind]] += p.remainingAmount
+    countByGroup[GROUP_OF[p.kind]] += 1
+  }
+  remainingByGroup.purchases = round2(remainingByGroup.purchases)
+  remainingByGroup.debts = round2(remainingByGroup.debts)
   return {
+    remainingByGroup,
+    countByGroup,
     active,
     recentlyFinished,
     totalRemaining: round2(active.reduce((s, p) => s + p.remainingAmount, 0)),
