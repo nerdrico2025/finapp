@@ -169,3 +169,16 @@ export function scoreDuplicate(
 export function isDuplicateCandidate(a: ScoreInput, b: ScoreInput): boolean {
   return scoreDuplicate(a, b).score >= DUP_SCORE_THRESHOLD
 }
+
+/**
+ * Dois IDs do banco do mesmo esquema (mesmo prefixo antes de ":", ex.:
+ * "sicredi:", ou FITIDs de OFX sem prefixo) e diferentes identificam
+ * lançamentos diferentes: nunca são duplicata, mesmo com valor, data e
+ * descrição iguais (ex.: três Pix de R$ 149,37 à SEFAZ no mesmo dia).
+ * IDs de esquemas diferentes (OFX × CSV do mesmo banco) não decidem nada.
+ */
+export function distinctBankIds(a?: string | null, b?: string | null): boolean {
+  if (!a || !b || a === b) return false
+  const scheme = (id: string) => (id.includes(':') ? id.slice(0, id.indexOf(':')) : '')
+  return scheme(a) === scheme(b)
+}
