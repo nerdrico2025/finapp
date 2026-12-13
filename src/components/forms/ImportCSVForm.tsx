@@ -745,6 +745,16 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         transfer,
       }
     })
+    // Extrato que só traz linhas já importadas (ou nenhuma marcada): grava só a carteira.
+    if (valid.length === 0) {
+      const saved = await savePositionIfAny()
+      setImporting(false)
+      if (saved) {
+        toast.success(`Carteira em ${formatDate(saved.referenceDate)} (${formatCurrency(saved.total)}) salva no patrimônio.`)
+        onSuccess()
+      }
+      return
+    }
     const res = await importTransactions(valid)
     await savePositionIfAny()
 
@@ -1515,14 +1525,16 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         {step === 'preview' && (
           <button
             onClick={handleImport}
-            disabled={(checkedRows.length === 0 && absorbedCount === 0) || !selectedAccount || importing || unassignedCount > 0}
+            disabled={(checkedRows.length === 0 && absorbedCount === 0 && !statementPosition) || !selectedAccount || importing || unassignedCount > 0}
             className="flex-1 flex justify-center items-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-sm font-medium rounded-lg transition-colors"
           >
             {importing
               ? <><Loader2 className="w-4 h-4 animate-spin" /> Importando…</>
               : unassignedCount > 0
                 ? `Falta a outra conta de ${unassignedCount} ${unassignedCount > 1 ? 'transferências' : 'transferência'}`
-                : `Importar ${checkedRows.length} transações`
+                : checkedRows.length === 0 && absorbedCount === 0 && statementPosition
+                  ? 'Salvar só a carteira'
+                  : `Importar ${checkedRows.length} transações`
             }
           </button>
         )}
