@@ -14,6 +14,7 @@ import {
   checkedAfterDetection, checkedAfterTransferEdit, applyTypeChoice, rowKind, absorbedLegDateIfDifferent,
   TRANSFER_STATUS_LABEL, type RowTransferState, type RowKind,
 } from '@/lib/import/transfer-preview'
+import { suggestAccountFromPixId } from '@/lib/import/pix-ispb'
 import type { AccountHolder } from '@/lib/import/holder-signal'
 import type { TransferSkipped } from '@/lib/actions/transactions'
 import { QuickAccountDialog } from '@/components/forms/QuickAccountDialog'
@@ -606,8 +607,14 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
 
       const apply = (list: EditableRow[]) => list.map((r, i) => {
         if (!detected.has(i) || r.transfer?.manual) return r
-        const t = detected.get(i) ?? null
-        return { ...r, transfer: t, checked: checkedAfterDetection(r, t) }
+        let t = detected.get(i) ?? null
+        // Pix recebido de conta sua: o banco de quem pagou vem no identificador.
+        if (needsDestination(t) && r.type === 'income') {
+          const suggested = suggestAccountFromPixId(r.bankTransactionId, accounts, accountId)
+          if (suggested) t = { ...chooseDestination(t, suggested), pixSuggested: true }
+        }
+        const checked = t && t.pixSuggested ? checkedAfterTransferEdit(r, null, t) : checkedAfterDetection(r, t)
+        return { ...r, transfer: t, checked }
       })
       setEditableRows(prev => apply(prev))
       return apply(rows)
@@ -1088,7 +1095,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                 <p className="text-xs text-sky-700 mt-0.5">
                   Não entram como receita nem despesa.
                   {absorbedCount > 0 && ` ${absorbedCount} já registrada${absorbedCount > 1 ? 's' : ''} via transferência — só ${absorbedCount > 1 ? 'serão confirmadas' : 'será confirmada'}, sem linha nova.`}
-                  {ambiguousCount > 0 && ` ${ambiguousCount} com mais de um par possível — escolha o par na coluna "Conta destino", ou ${ambiguousCount > 1 ? 'entrarão' : 'entrará'} como receita/despesa.`}
+                  {ambiguousCount > 0 && ` ${ambiguousCount} com mais de um par possível — escolha o par na coluna "Outra conta", ou ${ambiguousCount > 1 ? 'entrarão' : 'entrará'} como receita/despesa.`}
                 </p>
               </div>
             </div>
@@ -1097,12 +1104,12 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           {!checkingTransfers && unassignedCount > 0 && (
             <div className="mb-3 rounded-lg bg-amber-50 border border-amber-300 px-4 py-3">
               <p className="text-sm font-semibold text-amber-900">
-                {unassignedCount} {unassignedCount > 1 ? 'transferências' : 'transferência'} sem conta destino
+                {unassignedCount} {unassignedCount > 1 ? 'transferências precisam' : 'transferência precisa'} da outra conta
               </p>
               <p className="text-xs text-amber-800 mt-0.5">
-                {unassignedCount > 1 ? 'Essas linhas citam' : 'Essa linha cita'} o seu nome (Pix entre contas suas).
-                Escolha a conta na coluna &quot;Conta destino&quot; de cada uma, ou resolva todas de uma vez.
-                Sem isso o saldo da conta fica errado, por isso a importação fica bloqueada.
+                {unassignedCount > 1 ? 'Essas linhas (em amarelo) citam' : 'Essa linha (em amarelo) cita'} o seu nome: parece dinheiro entre contas suas.
+                Na coluna &quot;Outra conta&quot;, diga de qual conta o dinheiro veio (entradas) ou para qual foi (saídas), ou resolva todas de uma vez.
+                Até lá a importação fica bloqueada, para o saldo não ficar errado.
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <select
@@ -1110,7 +1117,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                   onChange={e => { if (e.target.value) resolveUnassigned(e.target.value) }}
                   className="rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-xs text-gray-700"
                 >
-                  <option value="">Mesma conta destino para todas…</option>
+                  <option value="">Mesma outra conta para todas…</option>
                   {otherAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
                 <button
@@ -1178,7 +1185,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                     </th>
                     <th className="text-left px-2 py-2 text-gray-500 font-medium">Fonte</th>
                     <th className="text-left px-2 py-2 text-gray-500 font-medium">Tipo</th>
-                    <th className="text-left px-2 py-2 text-gray-500 font-medium">Conta destino</th>
+                    <th className="text-left px-2 py-2 text-gray-500 font-medium" title="Entrada: de qual conta sua o dinheiro veio. Saída: para qual conta sua ele foi.">Outra conta</th>
                     <th className="text-right px-2 py-2 text-gray-500 font-medium">Valor</th>
                   </tr>
                 </thead>
@@ -1188,7 +1195,10 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                       key={i}
                       className={cn(
                         'transition-opacity',
-                        row.error ? 'bg-red-50' : !row.checked ? 'opacity-40 bg-gray-50' : 'hover:bg-gray-50/50',
+                        row.error ? 'bg-red-50'
+                          : needsDestination(row.transfer) ? 'bg-amber-50/70'
+                          : !row.checked ? 'opacity-40 bg-gray-50'
+                          : 'hover:bg-gray-50/50',
                       )}
                     >
                       {/* Checkbox */}
@@ -1243,7 +1253,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                             {row.transfer?.pendingTie && (
                               <span
                                 className="flex items-center gap-1 mt-0.5 text-[10px] font-medium text-orange-600"
-                                title="Há mais de uma transferência pendente com este valor em datas igualmente próximas — escolha o par na coluna Conta destino, ou a linha entra como receita/despesa."
+                                title="Há mais de uma transferência pendente com este valor em datas igualmente próximas — escolha o par na coluna Outra conta, ou a linha entra como receita/despesa."
                               >
                                 <AlertTriangle className="w-3 h-3 shrink-0" />
                                 vários pares pendentes possíveis
@@ -1370,7 +1380,11 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                                 needsDestination(row.transfer) ? 'border-amber-300' : 'border-transparent',
                               )}
                             >
-                              <option value="">{needsDestination(row.transfer) ? 'Escolher conta…' : '—'}</option>
+                              <option value="">
+                                {needsDestination(row.transfer)
+                                  ? (row.type === 'income' ? 'Veio de qual conta?' : 'Foi para qual conta?')
+                                  : '—'}
+                              </option>
                               {otherAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                               <option value={NEW_ACCOUNT_OPTION}>+ Criar conta…</option>
                             </select>
@@ -1396,6 +1410,19 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                             )}
                             {isTransferRow(row.transfer) && (
                               <div className="flex flex-wrap gap-0.5">
+                                {row.transfer.destinationAccountId && (
+                                  <span className="inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap bg-gray-100 text-gray-600">
+                                    {row.type === 'income' ? 'Veio dessa conta' : 'Foi para essa conta'}
+                                  </span>
+                                )}
+                                {row.transfer.pixSuggested && (
+                                  <span
+                                    title="Sugerida pelo banco de quem pagou, que vem no identificador do Pix. Confira."
+                                    className="inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap bg-sky-50 text-sky-700"
+                                  >
+                                    Pelo Pix
+                                  </span>
+                                )}
                                 {row.transfer.holder && (
                                   <span
                                     title="A descrição cita o seu nome completo (Configurações › Perfil) — parece transferência entre contas suas"
@@ -1451,7 +1478,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
             {importing
               ? <><Loader2 className="w-4 h-4 animate-spin" /> Importando…</>
               : unassignedCount > 0
-                ? `Escolha a conta de ${unassignedCount} ${unassignedCount > 1 ? 'transferências' : 'transferência'}`
+                ? `Falta a outra conta de ${unassignedCount} ${unassignedCount > 1 ? 'transferências' : 'transferência'}`
                 : `Importar ${checkedRows.length} transações`
             }
           </button>
@@ -1485,7 +1512,7 @@ const TRANSFER_BADGE_TITLE: Record<keyof typeof TRANSFER_STATUS_LABEL, string> =
   suggested: 'Mesmo valor e data em outra conta — confira antes de importar',
   pending: 'O par será criado; a outra conta confirma quando o extrato dela for importado',
   ambiguous: 'Mais de um par possível — escolha qual',
-  unassigned: 'Transferência sem conta destino — escolha a conta para importar a linha',
+  unassigned: 'Transferência entre contas suas — diga de qual conta veio (entrada) ou para qual foi (saída) para importar a linha',
 }
 
 function TransferBadge({ status }: { status: RowTransferState['status'] }) {

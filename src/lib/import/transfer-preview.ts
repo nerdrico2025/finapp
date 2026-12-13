@@ -25,6 +25,8 @@ export interface RowTransferState {
   manual: boolean
   /** Veio do sinal "titular" (descrição cita o nome do usuário). */
   holder?: boolean
+  /** Outra conta sugerida pelo ISPB do pagador no identificador do Pix. */
+  pixSuggested?: boolean
   /** Várias pernas pendentes possíveis, sem data exata e empatadas — não absorve. */
   pendingTie?: boolean
 }
@@ -34,7 +36,7 @@ export const TRANSFER_STATUS_LABEL: Record<Exclude<RowTransferStatus, 'none'>, s
   suggested: 'Possível',
   pending: 'Pendente',
   ambiguous: 'Escolher par',
-  unassigned: 'Escolha a conta destino',
+  unassigned: 'Falta a outra conta',
 }
 
 /** Converte a saída do motor. Pares dentro do lote não existem na importação de uma conta só. */
