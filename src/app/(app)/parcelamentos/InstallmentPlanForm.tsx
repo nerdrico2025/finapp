@@ -11,10 +11,8 @@ const KINDS: ManualKind[] = ['purchase', 'financing', 'consortium', 'loan', 'deb
 const input = 'w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500'
 const label = 'block text-sm font-medium text-gray-700 mb-1'
 
-export function InstallmentPlanForm({ defaultValues, currentPaid, onSubmit, onCancel }: {
+export function InstallmentPlanForm({ defaultValues, onSubmit, onCancel }: {
   defaultValues?: ManualPlanRow
-  /** Parcelas pagas contadas hoje (informadas + reconhecidas no extrato). */
-  currentPaid?: number
   onSubmit: (d: InstallmentPlanFormData) => Promise<{ error: string | null }>
   onCancel: () => void
 }) {
@@ -23,9 +21,8 @@ export function InstallmentPlanForm({ defaultValues, currentPaid, onSubmit, onCa
   const [kind, setKind] = useState<ManualKind>(d?.kind ?? 'financing')
   const [amount, setAmount] = useState(d ? String(d.installment_amount) : '')
   const [total, setTotal] = useState(d ? String(d.total_installments) : '')
-  // Na edição parte do total contado hoje: ao salvar, esse número passa a
-  // valer a partir de hoje (ver updateInstallmentPlan).
-  const [paid, setPaid] = useState(d ? String(currentPaid ?? d.paid_installments) : '0')
+  // Só no cadastro: vira as parcelas 1..N pagas. Depois, marca na lista.
+  const [paid, setPaid] = useState('0')
   const [firstDue, setFirstDue] = useState(d?.first_due_date ?? '')
   const [matchText, setMatchText] = useState(d?.match_text ?? '')
   const [balance, setBalance] = useState(d?.outstanding_balance != null ? String(d.outstanding_balance) : '')
@@ -83,17 +80,22 @@ export function InstallmentPlanForm({ defaultValues, currentPaid, onSubmit, onCa
           <label className={label}>Total de parcelas</label>
           <input type="number" min={1} max={600} className={input} value={total} onChange={e => setTotal(e.target.value)} />
         </div>
-        <div>
-          <label className={label}>Já pagas</label>
-          <input type="number" min={0} className={input} value={paid} onChange={e => setPaid(e.target.value)} />
-        </div>
+        {!d && (
+          <div>
+            <label className={label}>Já pagas</label>
+            <input type="number" min={0} className={input} value={paid} onChange={e => setPaid(e.target.value)} />
+          </div>
+        )}
       </div>
+      {d && (
+        <p className="-mt-2 text-xs text-gray-400">As parcelas pagas são marcadas na lista de parcelas, clicando no parcelamento.</p>
+      )}
 
       <div>
         <label className={label}>Como aparece no extrato <span className="font-normal text-gray-400">(opcional)</span></label>
         <input className={input} value={matchText} onChange={e => setMatchText(e.target.value)} placeholder="Ex.: CAIXA HABITACAO" />
         <p className="mt-1 text-xs text-gray-400">
-          Quando uma despesa com esse texto e valor parecido for lançada, a parcela conta como paga sozinha.
+          Despesas com esse texto e valor parecido aparecem na lista de parcelas para você confirmar. Vazio = procura pelo nome.
         </p>
       </div>
 
