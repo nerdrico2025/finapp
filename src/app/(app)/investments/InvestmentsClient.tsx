@@ -30,7 +30,7 @@ interface Props {
   allAccounts: Account[]
   categories: Category[]
   history: { points: HistoryPoint[]; accountIds: string[] }
-  portfolioReturn?: PortfolioReturn & { returnMissing: boolean; latestAccountId?: string }
+  portfolioReturn?: PortfolioReturn & { returnMissing: boolean; latestAccountId?: string; accountIds?: string[] }
   initialTrades: TradeOperation[]
   visibleTradeTypes: VisibleTradeTypes
   closeOptionId?: string
@@ -230,7 +230,15 @@ export function InvestmentsClient({ investmentData, allAccounts, categories, his
             </div>
           ) : (
             <>
-              {portfolioReturn && <PortfolioReturnCard data={portfolioReturn} />}
+              {portfolioReturn && (
+                <PortfolioReturnCard
+                  data={portfolioReturn}
+                  coveredNames={localAccounts.filter(a => portfolioReturn.accountIds?.includes(a.id)).map(a => a.name)}
+                  others={localAccounts
+                    .filter(a => !portfolioReturn.accountIds?.includes(a.id) && Math.abs(a.balance) >= 0.01)
+                    .map(a => ({ name: a.name, balance: a.balance }))}
+                />
+              )}
 
               <div className="bg-white rounded-2xl border border-gray-100 p-5">
                 <h2 className="text-sm font-semibold text-gray-900 mb-5">Distribuição do patrimônio</h2>
