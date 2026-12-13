@@ -227,3 +227,52 @@ export function parseNectonPdf(text: string): ParsedRow[] {
   }
   return parseNectonWorkbook(wb)
 }
+
+// ─── Posição da carteira (PDF) ────────────────────────────────────────────────
+//
+// O "Sumário - Distribuição em DD/MM/AA" traz, por mercado, o saldo no início
+// e no fim do período: Renda Variável, Conta Corrente, Valores em Trânsito,
+// Derivativos... A conta corrente já é o saldo da conta no app; o resto é a
+// carteira, que entra no patrimônio.
+
+export interface StatementPosition {
+  /** Fim do período (yyyy-mm-dd). */
+  referenceDate: string
+  /** Soma das linhas fora a conta corrente. */
+  total: number
+  breakdown: { label: string; amount: number }[]
+}
+
+const SUMMARY_RE = /^sum[aá]rio\s*-\s*distribui[cç][aã]o\s+em\s+(\d{2})\/(\d{2})\/(\d{2,4})/i
+
+function brNumber(cell: string): number | null {
+  const s = (cell ?? '').trim()
+  if (!s || s === '-') return null
+  const n = Number(s.replace(/\./g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
+
+export function parseNectonPdfPosition(text: string): StatementPosition | null {
+  const lines = cleanPdfText(text).map(l => l.trim())
+  const start = lines.findIndex(l => SUMMARY_RE.test(l))
+  if (start < 0) return null
+  const m = lines[start].match(SUMMARY_RE)!
+  const year = m[3].length === 2 ? `20${m[3]}` : m[3]
+  const referenceDate = `${year}-${m[2]}-${m[1]}`
+
+  const breakdown: StatementPosition['breakdown'] = []
+  for (const line of lines.slice(start + 1, start + 30)) {
+    const cells = line.split('\t').map(c => c.trim())
+    const label = cells[0] ?? ''
+    if (/^mercados$/i.test(label)) continue // cabeçalho
+    if (/^total$/i.test(label) || cells.length < 3) break
+    // Colunas: mercado | bruto início | líquido início | bruto fim | líquido fim
+    const end = brNumber(cells[3] ?? '') ?? brNumber(cells[cells.length - 2] ?? '')
+    if (end === null) continue
+    if (/^conta\s+corrente$/i.test(label)) continue
+    breakdown.push({ label, amount: end })
+  }
+  if (breakdown.length === 0) return null
+  const total = Math.round(breakdown.reduce((s, b) => s + b.amount, 0) * 100) / 100
+  return { referenceDate, total, breakdown }
+}

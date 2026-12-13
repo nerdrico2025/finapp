@@ -55,17 +55,27 @@ export function groupAccountsBySection<T extends BalanceAccount>(accounts: T[]):
 export interface NetWorth {
   /** Contas correntes, poupanças e carteiras. */
   cash: number
-  /** Contas de investimento (saldo informado pela corretora). */
+  /** Contas de investimento: dinheiro em caixa na corretora. */
   invested: number
+  /** Carteira (ações, opções, em trânsito) da última posição de cada conta ativa. */
+  positions: number
   /** Cartões de crédito (fatura em aberto é negativa). */
   cards: number
   other: number
   total: number
 }
 
-/** Patrimônio líquido: todas as contas ativas, inclusive investimentos e cartões. */
-export function computeNetWorth(accounts: Pick<BalanceAccount, 'type' | 'balance' | 'is_active'>[]): NetWorth {
-  const nw: NetWorth = { cash: 0, invested: 0, cards: 0, other: 0, total: 0 }
+/**
+ * Patrimônio líquido: todas as contas ativas, inclusive investimentos e
+ * cartões, mais a carteira de cada conta (positions: id da conta → valor da
+ * posição mais recente). A carteira não entra no saldo da conta, que segue o
+ * caixa do extrato.
+ */
+export function computeNetWorth(
+  accounts: (Pick<BalanceAccount, 'type' | 'balance' | 'is_active'> & { id?: string })[],
+  positions: Record<string, number> = {},
+): NetWorth {
+  const nw: NetWorth = { cash: 0, invested: 0, positions: 0, cards: 0, other: 0, total: 0 }
   for (const a of accounts) {
     if (a.is_active === false) continue
     const v = Number(a.balance ?? 0)
@@ -74,8 +84,11 @@ export function computeNetWorth(accounts: Pick<BalanceAccount, 'type' | 'balance
     else if (a.type === 'other') nw.other += v
     else nw.cash += v
     nw.total += v
+    const p = a.id ? positions[a.id] : undefined
+    if (p) { nw.positions += p; nw.total += p }
   }
-  return nw
+  const r = (n: number) => Math.round(n * 100) / 100
+  return { cash: r(nw.cash), invested: r(nw.invested), positions: r(nw.positions), cards: r(nw.cards), other: r(nw.other), total: r(nw.total) }
 }
 
 /**

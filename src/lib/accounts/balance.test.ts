@@ -53,7 +53,15 @@ describe('computeNetWorth', () => {
       { type: 'credit_card', balance: -200, is_active: true },
       { type: 'checking', balance: 9999, is_active: false },
     ])
-    expect(nw).toEqual({ cash: 1050, invested: 500, cards: -200, other: 0, total: 1350 })
+    expect(nw).toEqual({ cash: 1050, invested: 500, positions: 0, cards: -200, other: 0, total: 1350 })
+  })
+
+  it('soma a carteira das contas ativas, fora do saldo da conta', () => {
+    const nw = computeNetWorth([
+      { id: 'necton', type: 'investment', balance: 5079.24, is_active: true },
+      { id: 'velha', type: 'investment', balance: 0, is_active: false },
+    ], { necton: 9212.22, velha: 1000 })
+    expect(nw).toMatchObject({ invested: 5079.24, positions: 9212.22, total: 14291.46 })
   })
 })
 
