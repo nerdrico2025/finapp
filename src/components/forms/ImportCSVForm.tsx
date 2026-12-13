@@ -37,6 +37,7 @@ import { detectBtgCardCsv, parseBtgCardCsv, btgCardPurchasesTotal } from '@/lib/
 import { detectNectonWorkbook, parseNectonWorkbook, type Workbook } from '@/lib/import/profiles/necton'
 import { MERCADOPAGO_ID_PREFIX, MERCADOPAGO_PROFILE_NAME } from '@/lib/import/profiles/mercadopago'
 import { collectBankIds, dropKnownBankIds } from '@/lib/import/known-ids'
+import { withOccurrenceSalts } from '@/lib/import/occurrence-salt'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -518,7 +519,10 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
    * aparecer na pré-visualização (alta confiança, não precisa de confirmação
    * do usuário). Formatos sem id passam direto, sem consulta.
    */
-  async function showPreview(rawParsed: ParsedRow[]) {
+  async function showPreview(parsedRows: ParsedRow[]) {
+    // Sobre o arquivo inteiro (antes de tirar linhas já importadas), para a
+    // numeração das repetições não mudar entre importações do mesmo arquivo.
+    const rawParsed = withOccurrenceSalts(parsedRows)
     const idsToCheck = collectBankIds(rawParsed)
     let knownIds: Set<string> = new Set()
     if (idsToCheck.length > 0) {
