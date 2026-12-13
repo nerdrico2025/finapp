@@ -30,7 +30,7 @@ interface Props {
   allAccounts: Account[]
   categories: Category[]
   history: { points: HistoryPoint[]; accountIds: string[] }
-  portfolioReturn?: PortfolioReturn & { returnMissing: boolean }
+  portfolioReturn?: PortfolioReturn & { returnMissing: boolean; latestAccountId?: string }
   initialTrades: TradeOperation[]
   visibleTradeTypes: VisibleTradeTypes
   closeOptionId?: string
@@ -478,6 +478,7 @@ export function InvestmentsClient({ investmentData, allAccounts, categories, his
         <Modal title="Importar extrato" onClose={() => setImportOpen(false)} extraWide>
           <ImportCSVForm
             accounts={allAccounts}
+            defaultAccountId={portfolioReturn?.latestAccountId ?? allAccounts.find(a => a.type === 'investment')?.id}
             categories={categories}
             onSuccess={() => { toast.success('Transações importadas!'); setImportOpen(false); router.refresh() }}
             onCancel={() => setImportOpen(false)}

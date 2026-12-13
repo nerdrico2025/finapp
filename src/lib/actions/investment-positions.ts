@@ -114,7 +114,7 @@ export async function getLatestInvestmentPositions(): Promise<{ positions: Recor
  * Rentabilidade da carteira inteira, mês a mês, com os extratos já
  * importados. returnMissing = faltam as colunas da migração 20261213004.
  */
-export async function getPortfolioReturn(): Promise<PortfolioReturn & { returnMissing: boolean }> {
+export async function getPortfolioReturn(): Promise<PortfolioReturn & { returnMissing: boolean; latestAccountId?: string }> {
   const empty = { months: [], totalGain: 0, totalPct: null, returnMissing: false }
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -140,5 +140,5 @@ export async function getPortfolioReturn(): Promise<PortfolioReturn & { returnMi
     netFlows: Number(r.net_flows ?? 0),
     inflows: Number(r.inflows ?? 0),
   }))
-  return { ...computePortfolioReturn(periods), returnMissing: false }
+  return { ...computePortfolioReturn(periods), returnMissing: false, latestAccountId: periods[periods.length - 1]?.accountId }
 }
