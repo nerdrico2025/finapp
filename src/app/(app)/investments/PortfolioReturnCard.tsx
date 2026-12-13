@@ -15,6 +15,11 @@ function pctText(p: number | null): string {
   return `${p > 0 ? '+' : ''}${v}%`
 }
 
+function fullDate(iso: string): string {
+  const [y, m, d] = iso.split('-')
+  return `${d}/${m}/${y}`
+}
+
 function signed(v: number): string {
   return `${v > 0 ? '+' : ''}${formatCurrency(v)}`
 }
@@ -31,7 +36,13 @@ function tone(v: number | null) {
  * Hierarquia: valor da carteira → resultado do mês e desde o início → barras
  * por mês → contas detalhadas recolhidas.
  */
-export function PortfolioReturnCard({ data }: { data: PortfolioReturn & { returnMissing: boolean } }) {
+export function PortfolioReturnCard({ data, coveredNames = [], others = [] }: {
+  data: PortfolioReturn & { returnMissing: boolean }
+  /** Contas com extrato mensal importado (as que entram na conta). */
+  coveredNames?: string[]
+  /** Contas de investimento com saldo que ficam fora (sem extrato mensal). */
+  others?: { name: string; balance: number }[]
+}) {
   if (data.returnMissing) {
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-xs text-amber-800">
@@ -49,13 +60,16 @@ export function PortfolioReturnCard({ data }: { data: PortfolioReturn & { return
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
       <div className="px-5 pt-4">
-        <h2 className="text-sm font-semibold text-gray-900">Rentabilidade da carteira</h2>
+        <h2 className="text-sm font-semibold text-gray-900">
+          Rentabilidade da carteira{coveredNames.length > 0 && <span className="font-normal text-gray-500"> · {coveredNames.join(', ')}</span>}
+        </h2>
+        <p className="text-xs text-gray-400 mt-0.5">Até {fullDate(last.referenceDate)}, data do último extrato mensal.</p>
       </div>
 
       {/* Números principais */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 px-5 py-4">
         <div>
-          <p className="text-xs text-gray-500">Valor da carteira em {monthLabel(last.referenceDate)}</p>
+          <p className="text-xs text-gray-500">Valor em {fullDate(last.referenceDate)}</p>
           <p className="text-2xl font-bold text-gray-900 tabular-nums mt-1">{formatCurrency(last.endTotal)}</p>
         </div>
         <div>
@@ -92,6 +106,13 @@ export function PortfolioReturnCard({ data }: { data: PortfolioReturn & { return
           )
         })}
       </div>
+
+      {others.length > 0 && (
+        <p className="mx-5 mb-4 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500">
+          Não entram aqui: {others.slice(0, 3).map(o => `${o.name} (${formatCurrency(o.balance)})`).join(', ')}
+          {others.length > 3 ? ` e mais ${others.length - 3}` : ''}. Para entrar, a conta precisa de extrato mensal da corretora importado.
+        </p>
+      )}
 
       {/* Detalhe recolhido */}
       <details className="border-t border-gray-50 group">
