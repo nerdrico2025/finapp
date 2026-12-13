@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   parseInstallment, addMonths, buildCardPlans, buildManualPlan, buildOverview,
-  matchPayments, type CardTx, type ManualPlanRow,
+  matchCandidates, type CardTx, type ManualPlanRow, type PaymentRow,
 } from './core'
 
 describe('parseInstallment', () => {
@@ -93,26 +93,71 @@ const manual = (over: Partial<ManualPlanRow> = {}): ManualPlanRow => ({
   ...over,
 })
 
+const pays = (planId: string, numbers: number[], over: Partial<PaymentRow> = {}): PaymentRow[] =>
+  numbers.map(n => ({ plan_id: planId, number: n, paid_at: '2026-01-01', amount: 640, transaction_id: null, ...over }))
+
 describe('planos manuais', () => {
-  const txs = [
-    { id: 't1', date: '2026-11-10', amount: -2950, description: 'CAIXA HABITACAO' }, // antes de paid_through
-    { id: 't2', date: '2026-12-10', amount: -3010.5, description: 'Pagamento CAIXA HABITACAO' }, // conta
-    { id: 't3', date: '2026-12-11', amount: -150, description: 'CAIXA HABITACAO tarifa' }, // valor longe
-  ]
-
-  it('soma o informado com o reconhecido no extrato', () => {
-    expect(matchPayments(manual(), txs).map(t => t.id)).toEqual(['t2'])
-    const p = buildManualPlan(manual(), txs)
-    expect(p).toMatchObject({ paid: 41, remaining: 319, autoMatched: 1, nextDue: '2027-01-10', lastDue: '2053-07-10' })
-    expect(p.remainingAmount).toBe(319 * 2950)
+  // Compra em 3x de R$ 640, 1ª vence 25/12/2026
+  const milhas = manual({
+    id: 'p1', name: 'Milhas', kind: 'purchase', installment_amount: 640, total_installments: 3,
+    paid_installments: 0, first_due_date: '2026-12-25', match_text: null,
   })
 
-  it('sem texto de busca não reconhece nada', () => {
-    expect(buildManualPlan(manual({ match_text: null }), txs).paid).toBe(40)
+  it('lista todas as parcelas com vencimento e status', () => {
+    const p = buildManualPlan(milhas, [], [], '2026-12-13')
+    expect(p.installments.map(i => [i.number, i.dueDate, i.status])).toEqual([
+      [1, '2026-12-25', 'pending'], [2, '2027-01-25', 'pending'], [3, '2027-02-25', 'pending'],
+    ])
+    expect(p).toMatchObject({ paid: 0, remaining: 3, suggested: 0, nextDue: '2026-12-25', lastDue: '2027-02-25' })
   })
 
-  it('nunca passa do total', () => {
-    expect(buildManualPlan(manual({ total_installments: 40 }), txs)).toMatchObject({ paid: 40, remaining: 0, nextDue: null })
+  it('parcela confirmada fica paga, mesmo fora de ordem', () => {
+    const p = buildManualPlan(milhas, pays('p1', [2]), [], '2027-01-30')
+    expect(p.installments.map(i => i.status)).toEqual(['overdue', 'paid', 'pending'])
+    expect(p).toMatchObject({ paid: 1, remaining: 2, nextDue: '2026-12-25', remainingAmount: 1280 })
+  })
+
+  it('despesa do extrato vira sugestão, sem dar baixa', () => {
+    const txs = [
+      { id: 't1', date: '2026-12-24', amount: -640, description: 'COMPRA MILHAS SMILES' }, // parcela 1
+      { id: 't2', date: '2026-12-24', amount: -60, description: 'MILHAS taxa' }, // valor longe
+      { id: 't3', date: '2026-10-01', amount: -640, description: 'MILHAS' }, // antes da janela
+    ]
+    const p = buildManualPlan(milhas, [], txs, '2026-12-26')
+    expect(p.paid).toBe(0)
+    expect(p.suggested).toBe(1)
+    expect(p.installments[0]).toMatchObject({ status: 'suggested', transaction: { id: 't1' } })
+  })
+
+  it('liga a sugestão à parcela de vencimento mais próximo', () => {
+    const txs = [{ id: 't5', date: '2027-01-20', amount: -650, description: 'Milhas' }]
+    const p = buildManualPlan(milhas, pays('p1', [1]), txs, '2027-01-21')
+    expect(p.installments.map(i => i.status)).toEqual(['paid', 'suggested', 'pending'])
+  })
+
+  it('não sugere transação já usada, recusada ou de outro texto', () => {
+    const tx = { id: 't1', date: '2026-12-24', amount: -640, description: 'MILHAS' }
+    expect(matchCandidates(milhas, [tx], new Set(['t1']))).toEqual([])
+    expect(matchCandidates({ ...milhas, ignored_transaction_ids: ['t1'] }, [tx])).toEqual([])
+    expect(matchCandidates({ ...milhas, match_text: 'caixa habitação' }, [tx])).toEqual([])
+  })
+
+  it('a transação vinculada aparece na parcela paga', () => {
+    const tx = { id: 't1', date: '2026-12-24', amount: -640, description: 'MILHAS' }
+    const p = buildManualPlan(milhas, pays('p1', [1], { transaction_id: 't1' }), [tx], '2026-12-26', new Set(['t1']))
+    expect(p.installments[0]).toMatchObject({ status: 'paid', transaction: { id: 't1' } })
+    expect(p.suggested).toBe(0)
+  })
+
+  it('sem a tabela de parcelas, usa paid_installments como 1..N', () => {
+    const p = buildManualPlan(manual(), null, [], '2026-12-12')
+    expect(p).toMatchObject({ paid: 40, remaining: 320, nextDue: '2026-12-10', lastDue: '2053-07-10' })
+    expect(p.remainingAmount).toBe(320 * 2950)
+  })
+
+  it('ignora parcelas acima do total', () => {
+    const p = buildManualPlan(milhas, pays('p1', [1, 2, 3, 4]), [], '2026-12-13')
+    expect(p).toMatchObject({ paid: 3, remaining: 0, nextDue: null })
   })
 })
 
@@ -120,7 +165,7 @@ describe('buildOverview', () => {
   it('resume o que falta e distribui as próximas parcelas por mês', () => {
     const plans = [
       ...buildCardPlans([card('1', '2026-12-05', 'Notebook (3/4)', -400)]),
-      buildManualPlan(manual({ total_installments: 45, paid_installments: 42, first_due_date: '2023-03-10', match_text: null }), []),
+      buildManualPlan(manual({ total_installments: 45, paid_installments: 42, first_due_date: '2023-03-10', match_text: null }), null, [], '2026-12-12'),
     ]
     // manual: parcela 43 venceu em 2026-09-10 (atrasada), 44 em out, 45 em nov
     const o = buildOverview(plans, '2026-12-12')
