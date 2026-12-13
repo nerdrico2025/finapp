@@ -92,6 +92,8 @@ interface ImportCSVFormProps {
   categories: Category[]
   onSuccess: () => void
   onCancel: () => void
+  /** Conta já escolhida ao abrir (ex.: conta de investimento na tela de Investimentos). */
+  defaultAccountId?: string
 }
 
 // ─── Category suggestion ──────────────────────────────────────────────────────
@@ -239,7 +241,7 @@ function AmountCell({ amount, type, onChange }: {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function ImportCSVForm({ accounts: initialAccounts, categories: initialCategories, onSuccess, onCancel }: ImportCSVFormProps) {
+export function ImportCSVForm({ accounts: initialAccounts, categories: initialCategories, onSuccess, onCancel, defaultAccountId }: ImportCSVFormProps) {
   /** Lista local: "+ Criar conta…" acrescenta a conta nova sem recarregar a página. */
   const [accounts, setAccounts] = useState<Account[]>(initialAccounts)
   /** Linha cujo "+ Criar conta…" está aberto. */
@@ -254,7 +256,8 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   const [rawHeaders, setRawHeaders] = useState<string[]>([])
   const [rawRows, setRawRows] = useState<string[][]>([])
   const [colMap, setColMap] = useState<ColumnMapping>({ dateIdx: -1, descIdx: -1, desc2Idx: -1, amountIdx: -1, creditIdx: -1, debitIdx: -1 })
-  const [selectedAccount, setSelectedAccount] = useState(accounts[0]?.id ?? '')
+  const [selectedAccount, setSelectedAccount] = useState(
+    (defaultAccountId && accounts.some(a => a.id === defaultAccountId) ? defaultAccountId : accounts[0]?.id) ?? '')
   /** Posição da carteira lida do extrato (Necton PDF); gravada com a importação. */
   const [statementPosition, setStatementPosition] = useState<StatementPosition | null>(null)
   const positionRef = useRef<StatementPosition | null>(null)
