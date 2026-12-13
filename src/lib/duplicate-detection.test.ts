@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { distinctBankIds, isDuplicateCandidate } from './duplicate-detection'
+import { distinctBankIds, isDuplicateCandidate, isSameFileRepeat } from './duplicate-detection'
 
 describe('distinctBankIds', () => {
   it('IDs diferentes do mesmo esquema são lançamentos diferentes', () => {
@@ -15,5 +15,16 @@ describe('distinctBankIds', () => {
   it('sem os IDs, três Pix iguais no mesmo dia parecem duplicata (por isso o ID decide)', () => {
     const pix = { type: 'expense', amount: -149.37, date: '2026-11-23', description: 'PAGAMENTO PIX - 82951310000156 SECRETARIA DE ESTADO DA FAZENDA' }
     expect(isDuplicateCandidate(pix, pix)).toBe(true)
+  })
+})
+
+describe('isSameFileRepeat (linha repetida no mesmo arquivo)', () => {
+  const r = (date: string, amount: number, description: string) => ({ date, amount, description })
+  it('só a mesma linha de novo conta como repetida', () => {
+    expect(isSameFileRepeat(r('2026-12-07', -10500, 'Contas — Vr Imoveis'), r('2026-12-07', -10500, 'Contas — Ilaini Imóveis'))).toBe(false)
+    expect(isSameFileRepeat(r('2026-12-09', -2000, 'Retailers Br Servicos'), r('2026-12-08', -2000, 'Transferência — Rafael'))).toBe(false)
+    expect(isSameFileRepeat(r('2026-10-12', -129.99, 'Contas — Leste Telecom'), r('2026-10-08', -129.99, 'Contas — Leste Telecom'))).toBe(false)
+    expect(isSameFileRepeat(r('2026-10-08', 136, 'Contabilix'), r('2026-10-08', -136, 'Contabilix'))).toBe(false)
+    expect(isSameFileRepeat(r('2026-10-08', -45.16, 'Telefonica  Bras'), r('2026-10-08', -45.16, 'telefonica bras'))).toBe(true)
   })
 })

@@ -11,7 +11,7 @@ import { isUniqueViolation } from '@/lib/utils/db-errors'
 import { getUserPlanLimits } from '@/lib/plan-server'
 import {
   scoreDuplicate,
-  isDuplicateCandidate,
+  isSameFileRepeat,
   addDays,
   distinctBankIds,
   DUP_DATE_WINDOW_DAYS,
@@ -683,13 +683,7 @@ export async function findImportDuplicates(
       for (const { r: prev, i: j } of valid) {
         if (j >= i) break
         if (distinctBankIds(r.bankTransactionId, prev.bankTransactionId)) continue
-        if (isDuplicateCandidate(input, {
-          type: prev.amount >= 0 ? 'income' : 'expense',
-          amount: prev.amount,
-          date: prev.date,
-          description: prev.description,
-          categoryId: prev.categoryId ?? null,
-        })) {
+        if (isSameFileRepeat(r, prev)) {
           const { reasons, score } = scoreDuplicate(input, {
             type: prev.amount >= 0 ? 'income' : 'expense',
             amount: prev.amount,

@@ -182,3 +182,20 @@ export function distinctBankIds(a?: string | null, b?: string | null): boolean {
   const scheme = (id: string) => (id.includes(':') ? id.slice(0, id.indexOf(':')) : '')
   return scheme(a) === scheme(b)
 }
+
+/**
+ * Linha repetida DENTRO do mesmo arquivo: só quando é a mesma linha de novo
+ * (mesma data, mesmo valor com sinal e mesma descrição). Um extrato não lista
+ * o mesmo lançamento duas vezes com descrições ou datas diferentes, então
+ * "mesmo valor em data próxima" não serve aqui (descartava, por exemplo, dois
+ * aluguéis de R$ 10.500 no mesmo dia para imobiliárias diferentes, ou a mesma
+ * conta paga de novo 4 dias depois de um Pix cancelado).
+ */
+export function isSameFileRepeat(
+  a: { date: string; amount: number; description?: string | null },
+  b: { date: string; amount: number; description?: string | null },
+): boolean {
+  return a.date === b.date &&
+    Math.round(a.amount * 100) === Math.round(b.amount * 100) &&
+    normalizeText(a.description ?? '') === normalizeText(b.description ?? '')
+}
