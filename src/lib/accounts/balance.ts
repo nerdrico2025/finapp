@@ -77,3 +77,17 @@ export function computeNetWorth(accounts: Pick<BalanceAccount, 'type' | 'balance
   }
   return nw
 }
+
+/**
+ * Novo saldo inicial de uma conta: o saldo atual muda na mesma diferença,
+ * porque saldo = saldo inicial + efeito das transações. Arredonda em centavos.
+ */
+export function applyInitialBalanceChange(
+  currentInitial: number,
+  currentBalance: number,
+  newInitial: number,
+): { initialBalance: number; balance: number } {
+  const cents = (n: number) => Math.round(n * 100)
+  const balance = (cents(currentBalance) - cents(currentInitial) + cents(newInitial)) / 100
+  return { initialBalance: cents(newInitial) / 100, balance }
+}

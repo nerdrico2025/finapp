@@ -122,6 +122,7 @@ export interface Database {
           name?: string
           type?: 'checking' | 'savings' | 'credit_card' | 'investment' | 'wallet' | 'other'
           balance?: number
+          initial_balance?: number
           color?: string | null
           icon?: string | null
           is_active?: boolean

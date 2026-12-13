@@ -62,11 +62,13 @@ export function AccountForm({ defaultValues, onSubmit, onCancel, submitLabel = '
       name: defaultValues?.name ?? '',
       type: defaultValues?.type ?? 'checking',
       color: defaultValues?.color ?? PRESET_COLORS[0],
-      initial_balance: String(defaultValues?.initial_balance ?? 0),
+      initial_balance: String(Math.abs(defaultValues?.initial_balance ?? 0)),
       include_in_total: defaultValues?.include_in_total ?? true,
     },
   })
 
+  // CurrencyInput só aceita valor positivo; o sinal do saldo inicial fica aqui.
+  const [negativeInitial, setNegativeInitial] = useState((defaultValues?.initial_balance ?? 0) < 0)
   const selectedColor = watch('color')
   const countsTowardTotal = TOTAL_BALANCE_TYPES.includes(watch('type'))
 
@@ -74,7 +76,7 @@ export function AccountForm({ defaultValues, onSubmit, onCancel, submitLabel = '
     setServerError(null)
     const data: AccountFormValues = {
       ...raw,
-      initial_balance: parseFloat(raw.initial_balance) || 0,
+      initial_balance: (negativeInitial ? -1 : 1) * Math.abs(parseFloat(raw.initial_balance) || 0),
     }
     const result = await onSubmit(data)
     if (result.error) setServerError(result.error)
@@ -113,25 +115,36 @@ export function AccountForm({ defaultValues, onSubmit, onCancel, submitLabel = '
         </select>
       </div>
 
-      {!defaultValues?.id && (
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">Saldo inicial</label>
-          <Controller
-            name="initial_balance"
-            control={control}
-            render={({ field }) => (
-              <CurrencyInput
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-              />
-            )}
-          />
-          {errors.initial_balance && (
-            <p className="mt-1.5 text-xs text-red-600">{errors.initial_balance.message}</p>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1.5">Saldo inicial</label>
+        <Controller
+          name="initial_balance"
+          control={control}
+          render={({ field }) => (
+            <CurrencyInput
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+            />
           )}
-        </div>
-      )}
+        />
+        <label className="mt-2 flex items-center gap-2 text-xs text-gray-600">
+          <input
+            type="checkbox"
+            checked={negativeInitial}
+            onChange={(e) => setNegativeInitial(e.target.checked)}
+            className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+          />
+          Saldo negativo (cheque especial ou fatura em aberto)
+        </label>
+        {errors.initial_balance && (
+          <p className="mt-1.5 text-xs text-red-600">{errors.initial_balance.message}</p>
+        )}
+        <p className="mt-1.5 text-xs text-gray-400">
+          Saldo da conta no dia anterior ao primeiro lançamento registrado aqui.
+          {defaultValues?.id && ' Mudar este valor muda o saldo atual na mesma diferença.'}
+        </p>
+      </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">Cor</label>
