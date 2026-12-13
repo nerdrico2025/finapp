@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import * as XLSX from 'xlsx'
 import {
-  detectNectonWorkbook, parseNectonWorkbook, cellToIsoDate, classifyNectonMovement,
+  detectNectonWorkbook, parseNectonWorkbook, detectNectonPdf, parseNectonPdf, cellToIsoDate, classifyNectonMovement,
   NECTON_ID_PREFIX, NECTON_PROVISIONED_WARNING, RENDIMENTOS_CATEGORY, type Workbook,
 } from './necton'
 import { checkBalanceChain } from './sicredi'
@@ -150,5 +150,47 @@ describe('parseNectonWorkbook — classificação', () => {
     const pix = by(/PIX|ENVIO TRANSFER/)
     expect(pix).toHaveLength(4)
     expect(pix.every(r => r.ownTransfer && !r.investment && !r.noTransfer && !r.categoryHint)).toBe(true)
+  })
+})
+
+describe('parseNectonPdf', () => {
+  // Trecho do texto do pdf-parse (TAB entre colunas; a fonte troca "a" por NUL).
+  const N = '\u0000'
+  const text = [
+    `Extrato d${N} `, `Cont${N} Investimento`, `Cont${N} investimento 001234567`,
+    'Renda variável - Movimentação - Ações',
+    'Data \tTransação \tCódigo \tQtde. \tPreço R$ \tValor Bruto R$ \tCorretagem \tValor Líquido R$',
+    '26/10/26 \tCOMPRA \tABEV3 \t100 \t15,34 \t1.534,00 \t5,26 \t1.539,26',
+    '-- 5 of 12 --',
+    `Extrato d${N}  Cont${N}  Investimento`,
+    `Período de 01/10/26 ${N} 31/10/26`,
+    `Cont${N} corrente - Movimentação`,
+    `D${N}t${N} \tDescrição \tMovimentação R$ \tS${N}ldo cont${N} investimentos R$`,
+    '01/10/26 \tSaldo Anterior \t-',
+    '23/10/26 \tTRANSFERÊNCIA A CRÉDITO VIA PIX - FULANO \t600,00 \t600,00',
+    '28/10/26 \tLIQ BOLSA (Operacoes)- Pregão:26/10/2026 \t-539,26 \t60,74',
+    '28/10/26 \tCONTA REMUNERADA - RESGATE REMUNERAÇÃO - BANCO BTG PACTUAL S.A. \t0,01 \t60,75',
+    '31/10/26 \tSaldo Final + Rendimento Provisionado de Saldo Remunerado \t- \t60,75',
+    'Total de', 'Créditos 600,01',
+    'Valores em trânsito - Renda Variável',
+    '03/11/26 \tCOMPRA - XPBRL870 \t-565,59',
+  ].join('\n')
+
+  it('reconhece o PDF da conta investimento', () => {
+    expect(detectNectonPdf(text)).toBe(true)
+    expect(detectNectonPdf('Extrato de conta\nqualquer coisa')).toBe(false)
+  })
+
+  it('lê só a conta corrente, com as regras do XLSX', () => {
+    const rows = parseNectonPdf(text)
+    expect(rows.map(r => [r.date, r.amount])).toEqual([
+      ['2026-10-23', 600],
+      ['2026-10-28', -539.26],
+      ['2026-10-28', 0.01],
+    ])
+    expect(rows[0].ownTransfer).toBe(true)
+    expect(rows[1].investment).toBe(true)
+    expect(rows[2].categoryHint).toBe('Rendimentos')
+    expect(rows[0].bankTransactionId).toBe('necton:1234567:2026-10-23:60000:60000')
   })
 })

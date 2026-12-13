@@ -175,3 +175,55 @@ export function parseNectonWorkbook(wb: Workbook): ParsedRow[] {
   }
   return out
 }
+
+// ─── PDF ──────────────────────────────────────────────────────────────────────
+//
+// O mesmo extrato em PDF traz, além da seção "Conta corrente - Movimentação",
+// as tabelas de compra/venda de ações, opções e ETF. Essas NÃO são dinheiro
+// entrando ou saindo da conta (o dinheiro sai uma vez, na linha "LIQ BOLSA"),
+// e a heurística genérica de PDF as lia como receita/despesa. Aqui só a seção
+// de conta corrente é lida, com as mesmas regras do XLSX.
+//
+// Texto do pdf-parse: colunas separadas por TAB; a fonte do PDF troca a letra
+// "a" minúscula por NUL ("Cont\0 corrente"), por isso o texto é normalizado.
+
+const PDF_SECTION_RE = /^conta corrente\s*-\s*movimenta[cç][aã]o/i
+/** Títulos que encerram a seção (próximas seções do extrato). */
+const PDF_SECTION_END_RE = /^(total de|valores em tr[aâ]nsito|renda vari[aá]vel|perfil de risco|disclaimers|conta corrente\s*-\s*posi)/i
+/** Cabeçalho/rodapé repetidos a cada página. */
+const PDF_PAGE_NOISE_RE = /^(--\s*\d+\s+of\s+\d+\s*--|sac:|extrato da\s+conta\s+investimento|per[ií]odo de|data\s+descri[cç][aã]o)/i
+
+function cleanPdfText(text: string): string[] {
+  return (text ?? '').replace(/\u0000/g, 'a').split(/\r?\n/).map(l => l.replace(/\s+$/, ''))
+}
+
+export function detectNectonPdf(text: string): boolean {
+  const lines = cleanPdfText(text)
+  return lines.some(l => /extrato da\s+conta\s+investimento/i.test(l.replace(/\s+/g, ' ')))
+    && lines.some(l => PDF_SECTION_RE.test(l.trim()))
+}
+
+export function parseNectonPdf(text: string): ParsedRow[] {
+  const lines = cleanPdfText(text)
+  const account = lines.map(l => l.match(/conta\s+investimento\s+(\d{5,})/i)?.[1]).find(Boolean)
+  const rows: unknown[][] = [['Data', 'Descrição', 'Movimentação R$', 'Saldo conta investimentos R$']]
+  let inSection = false
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (!line) continue
+    if (PDF_SECTION_RE.test(line)) { inSection = true; continue }
+    if (!inSection) continue
+    if (PDF_PAGE_NOISE_RE.test(line)) continue
+    if (PDF_SECTION_END_RE.test(line)) { inSection = false; continue }
+    const cells = line.split('\t').map(c => c.trim())
+    if (!/^\d{2}\/\d{2}\/\d{2,4}$/.test(cells[0] ?? '')) continue
+    // "Saldo Final + Rendimento Provisionado" sem valor ("-") não é lançamento.
+    if ((cells[2] ?? '-') === '-' || cells[2] === '') continue
+    rows.push([cells[0], cells[1] ?? '', cells[2], cells[3] ?? ''])
+  }
+  const wb: Workbook = {
+    Capa: [['Extrato da Conta Investimento'], [account ? `Conta controle: ${account}` : '']],
+    'Conta Corrente': rows,
+  }
+  return parseNectonWorkbook(wb)
+}
