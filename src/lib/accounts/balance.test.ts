@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeNetWorth, computeTotalBalance, groupAccountsBySection } from './balance'
+import { applyInitialBalanceChange, computeNetWorth, computeTotalBalance, groupAccountsBySection } from './balance'
 
 const acc = (type: 'checking' | 'savings' | 'credit_card' | 'investment' | 'wallet' | 'other', balance: number, include_in_total = true) =>
   ({ type, balance, include_in_total })
@@ -54,5 +54,15 @@ describe('computeNetWorth', () => {
       { type: 'checking', balance: 9999, is_active: false },
     ])
     expect(nw).toEqual({ cash: 1050, invested: 500, cards: -200, other: 0, total: 1350 })
+  })
+})
+
+describe('applyInitialBalanceChange', () => {
+  it('move o saldo atual pela diferença do saldo inicial', () => {
+    expect(applyInitialBalanceChange(0, 0, 1500.25)).toEqual({ initialBalance: 1500.25, balance: 1500.25 })
+    expect(applyInitialBalanceChange(100, -415, 50)).toEqual({ initialBalance: 50, balance: -465 })
+  })
+  it('aceita saldo inicial negativo e arredonda em centavos', () => {
+    expect(applyInitialBalanceChange(0.1, 0.3, -0.2)).toEqual({ initialBalance: -0.2, balance: 0 })
   })
 })

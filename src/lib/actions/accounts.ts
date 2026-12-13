@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getActiveEntityId } from '@/lib/entity'
 import { getUserPlanLimits } from '@/lib/plan-server'
 import type { Account, AccountType } from '@/types'
-import { computeTotalBalance } from '@/lib/accounts/balance'
+import { applyInitialBalanceChange, computeTotalBalance } from '@/lib/accounts/balance'
 import { deletionBlockMessage, type AccountUsage } from '@/lib/accounts/usage'
 
 export interface AccountFormData {
@@ -151,14 +151,43 @@ export async function updateAccount(id: string, formData: Partial<AccountFormDat
 
   if (!user) return { error: 'Não autenticado' }
 
+  const patch: {
+    name?: string
+    type?: AccountType
+    color?: string
+    include_in_total?: boolean
+    initial_balance?: number
+    balance?: number
+  } = {
+    name: formData.name,
+    type: formData.type,
+    color: formData.color,
+    include_in_total: formData.include_in_total,
+  }
+
+  // Saldo inicial editável: o saldo atual acompanha a diferença (é o mesmo
+  // resultado de recalculate_account_balance, sem depender de RPC).
+  if (formData.initial_balance !== undefined) {
+    const { data: current, error: readError } = await supabase
+      .from('accounts')
+      .select('initial_balance, balance')
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .maybeSingle()
+    if (readError) return { error: readError.message }
+    if (!current) return { error: 'Conta não encontrada' }
+    const next = applyInitialBalanceChange(
+      Number(current.initial_balance ?? 0),
+      Number(current.balance ?? 0),
+      formData.initial_balance,
+    )
+    patch.initial_balance = next.initialBalance
+    patch.balance = next.balance
+  }
+
   const { error } = await supabase
     .from('accounts')
-    .update({
-      name: formData.name,
-      type: formData.type,
-      color: formData.color,
-      include_in_total: formData.include_in_total,
-    })
+    .update(patch)
     .eq('id', id)
     .eq('user_id', user.id)
 
