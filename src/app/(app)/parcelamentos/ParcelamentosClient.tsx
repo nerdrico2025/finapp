@@ -10,7 +10,8 @@ import {
   type ParcelamentosData, type InstallmentPlanFormData, type MarkPaidEntry,
 } from '@/lib/actions/parcelamentos'
 import {
-  KIND_LABEL, KIND_ORDER, monthIndex,
+  KIND_LABEL, KIND_ORDER, monthIndex, DEBT_GROUPS, GROUP_LABEL,
+  type DebtGroup, type GroupTotals,
   type InstallmentKind, type InstallmentPlanSummary, type InstallmentItem, type ManualPlanRow,
 } from '@/lib/parcelamentos/core'
 import { InstallmentPlanForm } from './InstallmentPlanForm'
@@ -22,6 +23,31 @@ const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', '
 function monthLabel(iso: string): string {
   const [y, m] = iso.split('-').map(Number)
   return `${MONTHS[m - 1]}/${String(y).slice(2)}`
+}
+
+const GROUP_COLOR: Record<DebtGroup, { dot: string; bar: string; text: string }> = {
+  purchases: { dot: 'bg-emerald-500', bar: 'bg-emerald-500', text: 'text-emerald-700' },
+  debts: { dot: 'bg-violet-500', bar: 'bg-violet-500', text: 'text-violet-700' },
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+/** Compras x Financiamentos e dívidas, abaixo de um número principal. */
+function GroupSplit({ values, notes }: { values: GroupTotals; notes: Record<DebtGroup, string> }) {
+  return (
+    <ul className="mt-3 space-y-1.5 border-t border-gray-50 pt-3">
+      {DEBT_GROUPS.map(g => (
+        <li key={g} className="flex items-center gap-2 text-sm">
+          <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', GROUP_COLOR[g].dot)} />
+          <span className="text-gray-600">{GROUP_LABEL[g]}</span>
+          <span className="text-xs text-gray-400 truncate">{notes[g]}</span>
+          <span className="ml-auto tabular-nums font-medium text-gray-900">{formatCurrency(values[g])}</span>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 type Modal =
@@ -125,38 +151,68 @@ export function ParcelamentosClient({ data }: { data: ParcelamentosData }) {
           <div className="bg-white rounded-2xl border border-gray-100 px-6 py-5">
             <p className="text-sm text-gray-500">Falta pagar</p>
             <p className="mt-1 text-3xl font-semibold text-gray-900">{formatCurrency(data.totalRemaining)}</p>
-            <p className="mt-1 text-xs text-gray-400">
-              {data.active.length === 1 ? '1 parcelamento em aberto' : `${data.active.length} parcelamentos em aberto`}
-            </p>
+            <GroupSplit
+              values={data.remainingByGroup}
+              notes={{
+                purchases: plural(data.countByGroup.purchases, 'parcelamento', 'parcelamentos'),
+                debts: plural(data.countByGroup.debts, 'parcelamento', 'parcelamentos'),
+              }}
+            />
           </div>
           <div className="bg-white rounded-2xl border border-gray-100 px-6 py-5">
             <p className="text-sm text-gray-500">Próximo mês ({data.upcoming[1] ? monthLabel(data.upcoming[1].month) : ''})</p>
             <p className="mt-1 text-3xl font-semibold text-gray-900">{formatCurrency(data.nextMonthTotal)}</p>
-            <p className="mt-1 text-xs text-gray-400">
-              Este mês: {formatCurrency(data.upcoming[0]?.total ?? 0)}
-            </p>
+            <GroupSplit
+              values={data.upcoming[1]?.byGroup ?? { purchases: 0, debts: 0 }}
+              notes={{
+                purchases: `este mês ${formatCurrency(data.upcoming[0]?.byGroup.purchases ?? 0)}`,
+                debts: `este mês ${formatCurrency(data.upcoming[0]?.byGroup.debts ?? 0)}`,
+              }}
+            />
           </div>
         </div>
 
         {/* Próximos 6 meses */}
         {data.active.length > 0 && (
           <div className="bg-white rounded-2xl border border-gray-100 px-5 py-4">
-            <h2 className="text-sm font-semibold text-gray-900 mb-3">Próximos 6 meses</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="text-sm font-semibold text-gray-900">Próximos 6 meses</h2>
+              <div className="flex items-center gap-4 text-xs text-gray-500">
+                {DEBT_GROUPS.map(g => (
+                  <span key={g} className="flex items-center gap-1.5">
+                    <span className={cn('w-2.5 h-2.5 rounded-full', GROUP_COLOR[g].dot)} />
+                    {GROUP_LABEL[g]}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="hidden sm:flex items-center gap-3 text-[11px] uppercase tracking-wide text-gray-400 mb-1">
+              <span className="w-14 shrink-0" />
+              <span className="flex-1" />
+              <span className="w-24 text-right">Compras</span>
+              <span className="w-24 text-right">Dívidas</span>
+              <span className="w-28 text-right">Total</span>
+            </div>
             <ul className="space-y-2">
               {data.upcoming.map(m => {
                 const overdue = m.items.filter(i => i.overdue).length
                 return (
-                  <li key={m.month} className="flex items-center gap-3 text-sm">
+                  <li key={m.month} className="flex items-center gap-3 text-sm" title={plural(m.items.length, 'parcela', 'parcelas')}>
                     <span className={cn('w-14 shrink-0', monthIndex(m.month + '-01') === currentIdx ? 'font-semibold text-gray-900' : 'text-gray-500')}>
                       {monthLabel(m.month)}
                     </span>
-                    <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                      <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(m.total / maxMonth) * 100}%` }} />
+                    <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden flex">
+                      {DEBT_GROUPS.map(g => (
+                        <div key={g} className={cn('h-full', GROUP_COLOR[g].bar)} style={{ width: `${(m.byGroup[g] / maxMonth) * 100}%` }} />
+                      ))}
                     </div>
-                    <span className="w-28 text-right tabular-nums text-gray-900">{formatCurrency(m.total)}</span>
-                    <span className="w-24 text-right text-xs text-gray-400">
-                      {m.items.length} {m.items.length === 1 ? 'parcela' : 'parcelas'}
+                    <span className={cn('hidden sm:inline w-24 text-right tabular-nums text-xs', m.byGroup.purchases ? GROUP_COLOR.purchases.text : 'text-gray-300')}>
+                      {formatCurrency(m.byGroup.purchases)}
                     </span>
+                    <span className={cn('hidden sm:inline w-24 text-right tabular-nums text-xs', m.byGroup.debts ? GROUP_COLOR.debts.text : 'text-gray-300')}>
+                      {formatCurrency(m.byGroup.debts)}
+                    </span>
+                    <span className="w-28 text-right tabular-nums text-gray-900 font-medium">{formatCurrency(m.total)}</span>
                     {overdue > 0 && (
                       <span className="text-xs text-amber-600" title="Venceram em meses anteriores e não aparecem como pagas">
                         {overdue} em atraso?
