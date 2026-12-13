@@ -6,6 +6,7 @@ import { Plus, Sparkles, Trash2, X, Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils/cn'
+import { DateInput } from '@/components/ui/DateInput'
 
 type Priority = 'alta' | 'media' | 'baixa'
 
@@ -201,12 +202,7 @@ function CreateListModal({
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">Prazo</label>
-          <input
-            type="date"
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
-            className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-          />
+          <DateInput value={targetDate} onChange={setTargetDate} />
         </div>
         {error && <p className="text-xs text-red-600">{error}</p>}
         <div className="flex gap-3 pt-1">

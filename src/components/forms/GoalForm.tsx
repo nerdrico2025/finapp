@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
+import { DateInput } from '@/components/ui/DateInput'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
 import type { GoalFormData } from '@/lib/actions/goals'
 
@@ -197,10 +198,12 @@ export function GoalForm({ defaultValues, onSubmit, onCancel, submitLabel = 'Sal
         <label className="block text-sm font-medium text-gray-700 mb-1.5">
           Prazo <span className="text-gray-400 font-normal">(opcional)</span>
         </label>
-        <input
-          type="date"
-          {...register('target_date')}
-          className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+        <Controller
+          name="target_date"
+          control={control}
+          render={({ field }) => (
+            <DateInput value={field.value ?? ''} onChange={field.onChange} onBlur={field.onBlur} />
+          )}
         />
       </div>
 

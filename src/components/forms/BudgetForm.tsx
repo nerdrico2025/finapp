@@ -25,10 +25,12 @@ interface Props {
   onSubmit: (data: BudgetFormData) => Promise<{ error: string | null }>
   onCancel: () => void
   submitLabel?: string
+  /** Receita mensal informada: mostra quanto o limite representa dela. */
+  income?: number | null
 }
 
 export function BudgetForm({
-  categories, defaultValues, isCreate = false, onSubmit, onCancel, submitLabel = 'Salvar',
+  categories, defaultValues, isCreate = false, onSubmit, onCancel, submitLabel = 'Salvar', income,
 }: Props) {
   const [serverError, setServerError] = useState<string | null>(null)
   const prevCategoryRef = useRef<string>('')
@@ -50,6 +52,7 @@ export function BudgetForm({
   })
 
   const categoryId = watch('category_id')
+  const amountValue = parseFloat(watch('amount') || '0') || 0
 
   // Auto-fill name from category name when creating
   useEffect(() => {
@@ -126,6 +129,11 @@ export function BudgetForm({
           )}
         />
         {errors.amount && <p className="mt-1 text-xs text-red-600">{errors.amount.message}</p>}
+        {income != null && income > 0 && amountValue > 0 && (
+          <p className="mt-1 text-xs text-gray-500">
+            {(amountValue / income * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da sua receita mensal
+          </p>
+        )}
       </div>
 
       <div className="flex gap-3 pt-1">

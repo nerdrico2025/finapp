@@ -9,11 +9,12 @@
  * descrição sem o "k/n" + n + mês da 1ª parcela + valor parecido.
  */
 
-export type InstallmentKind = 'card' | 'financing' | 'consortium' | 'loan' | 'debt' | 'other'
+export type InstallmentKind = 'card' | 'purchase' | 'financing' | 'consortium' | 'loan' | 'debt' | 'other'
 export type ManualKind = Exclude<InstallmentKind, 'card'>
 
 export const KIND_LABEL: Record<InstallmentKind, string> = {
   card: 'Cartão de crédito',
+  purchase: 'Compras (crediário, boleto, carnê)',
   financing: 'Financiamento',
   consortium: 'Consórcio / carta de crédito',
   loan: 'Empréstimo',
@@ -22,7 +23,7 @@ export const KIND_LABEL: Record<InstallmentKind, string> = {
 }
 
 /** Ordem dos grupos na tela. */
-export const KIND_ORDER: InstallmentKind[] = ['card', 'financing', 'consortium', 'loan', 'debt', 'other']
+export const KIND_ORDER: InstallmentKind[] = ['card', 'purchase', 'financing', 'consortium', 'loan', 'debt', 'other']
 
 export interface ParsedInstallment {
   k: number

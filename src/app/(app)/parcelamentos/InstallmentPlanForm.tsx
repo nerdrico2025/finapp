@@ -2,10 +2,11 @@
 
 import { useState } from 'react'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
+import { DateInput } from '@/components/ui/DateInput'
 import { KIND_LABEL, type ManualKind, type ManualPlanRow } from '@/lib/parcelamentos/core'
 import type { InstallmentPlanFormData } from '@/lib/actions/parcelamentos'
 
-const KINDS: ManualKind[] = ['financing', 'consortium', 'loan', 'debt', 'other']
+const KINDS: ManualKind[] = ['purchase', 'financing', 'consortium', 'loan', 'debt', 'other']
 
 const input = 'w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500'
 const label = 'block text-sm font-medium text-gray-700 mb-1'
@@ -76,7 +77,7 @@ export function InstallmentPlanForm({ defaultValues, currentPaid, onSubmit, onCa
         </div>
         <div>
           <label className={label}>1ª parcela vence em</label>
-          <input type="date" className={input} value={firstDue} onChange={e => setFirstDue(e.target.value)} />
+          <DateInput value={firstDue} onChange={setFirstDue} />
         </div>
         <div>
           <label className={label}>Total de parcelas</label>

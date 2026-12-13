@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { Loader2 } from 'lucide-react'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
 import { cn } from '@/lib/utils/cn'
+import { DateInput } from '@/components/ui/DateInput'
 import type { BillAlertFormData } from '@/lib/actions/billAlerts'
 
 const FREQUENCIES = [
@@ -199,11 +200,13 @@ export function BillAlertForm({ defaultValues, onSubmit, onCancel, submitLabel =
             <label className="block text-sm font-medium text-gray-700 mb-1.5">
               Próximo vencimento
             </label>
-            <input
-              type="date"
-              {...register('next_date')}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-            />
+            <Controller
+          name="next_date"
+          control={control}
+          render={({ field }) => (
+            <DateInput value={field.value ?? ''} onChange={field.onChange} onBlur={field.onBlur} />
+          )}
+        />
             {errors.next_date && (
               <p className="mt-1 text-xs text-red-600">{errors.next_date.message}</p>
             )}
@@ -237,10 +240,12 @@ export function BillAlertForm({ defaultValues, onSubmit, onCancel, submitLabel =
         <label className="block text-sm font-medium text-gray-700 mb-1.5">
           Repetir até <span className="text-gray-400 font-normal">(opcional)</span>
         </label>
-        <input
-          type="date"
-          {...register('end_date')}
-          className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+        <Controller
+          name="end_date"
+          control={control}
+          render={({ field }) => (
+            <DateInput value={field.value ?? ''} onChange={field.onChange} onBlur={field.onBlur} />
+          )}
         />
       </div>
 
