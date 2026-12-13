@@ -83,6 +83,18 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
     })
   }
 
+  /** Botão do cabeçalho: abre a seção "Contas ocultas" e rola até ela. */
+  function showHiddenAccounts() {
+    setCollapsed(prev => {
+      const next = new Set(prev)
+      next.delete('inactive')
+      return next
+    })
+    setTimeout(() => {
+      document.getElementById('contas-ocultas')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 0)
+  }
+
   function refreshPage() {
     router.refresh()
     setModal({ type: 'closed' })
@@ -170,6 +182,21 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
               </span>
             </p>
           </div>
+          <div className="flex items-center gap-2">
+          {inactiveAccounts.length > 0 && (
+            <button
+              type="button"
+              onClick={showHiddenAccounts}
+              title="Ver e reexibir as contas que você ocultou"
+              className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              <EyeOff className="w-4 h-4" />
+              <span className="hidden sm:inline">Contas ocultas</span>
+              <span className="text-xs px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 tabular-nums">
+                {inactiveAccounts.length}
+              </span>
+            </button>
+          )}
           <button
             onClick={() => setModal({ type: 'create' })}
             className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors"
@@ -177,6 +204,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
             <Plus className="w-4 h-4" />
             Nova conta
           </button>
+          </div>
         </div>
 
         {accounts.length > 0 && <NetWorthHero accounts={accounts} />}
@@ -243,7 +271,7 @@ export function AccountsClient({ accounts, inactiveAccounts, totalBalance: total
 
         {/* Hidden (inactive) accounts */}
         {inactiveAccounts.length > 0 && (
-          <section>
+          <section id="contas-ocultas" className="scroll-mt-20">
             <button
               type="button"
               onClick={() => toggleSection('inactive')}
