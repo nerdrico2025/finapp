@@ -29,8 +29,15 @@ export interface ParcelamentosData extends InstallmentsOverview {
   tableMissing: boolean
 }
 
+function isKindCheck(error: { code?: string; message?: string } | null): boolean {
+  return !!error && error.code === '23514' && /kind/.test(error.message ?? '')
+}
+
+const kindCheckMsg = 'O tipo "Compras" ainda não está liberado no Supabase. Rode a migração 20261213001_compras_e_receita.sql.'
+
 function isMissingTable(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false
+  if (error.code === '23514') return false
   return error.code === '42P01' || error.code === 'PGRST205' || /installment_plans/.test(error.message ?? '')
 }
 
@@ -138,7 +145,7 @@ export interface InstallmentPlanFormData {
   notes?: string | null
 }
 
-const KINDS: ManualKind[] = ['financing', 'consortium', 'loan', 'debt', 'other']
+const KINDS: ManualKind[] = ['purchase', 'financing', 'consortium', 'loan', 'debt', 'other']
 
 function validate(d: InstallmentPlanFormData): string | null {
   if (!d.name?.trim()) return 'Informe um nome.'
@@ -181,7 +188,7 @@ export async function createInstallmentPlan(d: InstallmentPlanFormData) {
     entity_id: ctx.entityId,
     paid_through: todayInSaoPaulo(),
   })
-  if (error) return { error: isMissingTable(error) ? missingMsg : error.message }
+  if (error) return { error: isKindCheck(error) ? kindCheckMsg : isMissingTable(error) ? missingMsg : error.message }
   revalidatePath('/parcelamentos')
   return { error: null }
 }
@@ -199,7 +206,7 @@ export async function updateInstallmentPlan(id: string, d: InstallmentPlanFormDa
   const { error } = await table(ctx.supabase, 'installment_plans')
     .update({ ...toRow(d), paid_through: todayInSaoPaulo(), updated_at: new Date().toISOString() })
     .eq('id', id)
-  if (error) return { error: error.message }
+  if (error) return { error: isKindCheck(error) ? kindCheckMsg : error.message }
   revalidatePath('/parcelamentos')
   return { error: null }
 }

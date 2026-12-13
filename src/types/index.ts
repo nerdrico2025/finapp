@@ -477,6 +477,7 @@ export interface Database {
           tax_regime: string | null
           activity: string | null
           logo_url: string | null
+          monthly_income: number | null
           created_at: string
         }
         Insert: {
@@ -497,6 +498,7 @@ export interface Database {
           tax_regime?: string | null
           activity?: string | null
           logo_url?: string | null
+          monthly_income?: number | null
         }
         Relationships: never[]
       }

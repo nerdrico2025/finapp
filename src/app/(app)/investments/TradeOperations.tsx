@@ -2,12 +2,13 @@
 
 import { useState, useMemo, useTransition } from 'react'
 import {
-  Plus, Pencil, Trash2, TrendingUp, TrendingDown, Minus,
+  Plus, Pencil, Trash2,
   X, AlertTriangle, RefreshCw, CheckCircle2, Info,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate } from '@/lib/utils/format'
 import { cn } from '@/lib/utils/cn'
+import { DateInput } from '@/components/ui/DateInput'
 import {
   createTrade, updateTrade, deleteTrade, updateCurrentPremium, closeOption,
   type CloseOptionData,
@@ -464,147 +465,124 @@ export function TradeOperations({ initialTrades, visibleTradeTypes, closeOptionI
     })
   }
 
-  return (
-    <div className="space-y-4">
+  const periodLabel = PERIOD_OPTS.find((o) => o.value === period)?.label ?? ''
 
-      {/* Period filter */}
-      <div className="bg-white rounded-2xl border border-gray-100 px-5 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-gray-400 mr-1">Período:</span>
-          {PERIOD_OPTS.map((opt) => (
-            <button
-              key={opt.value}
-              onClick={() => setPeriod(opt.value)}
-              className={cn(
-                'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors',
-                period === opt.value
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-gray-500 hover:bg-gray-100'
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-          {period === 'custom' && (
-            <div className="flex items-center gap-2 ml-1">
-              <input
-                type="date" value={customRange.start}
-                onChange={(e) => setCustomRange((p) => ({ ...p, start: e.target.value }))}
-                className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <span className="text-xs text-gray-400">até</span>
-              <input
-                type="date" value={customRange.end}
-                onChange={(e) => setCustomRange((p) => ({ ...p, end: e.target.value }))}
-                className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-          )}
-        </div>
+  return (
+    <div className="space-y-5">
+
+      {/* Barra: tipo de operação + período + nova */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {visibleTabs.length > 1 ? (
+          <div className="flex gap-1 bg-gray-100 p-1 rounded-xl">
+            {(['swing', 'options'] as TradeTab[]).map((t) => (
+              <button
+                key={t}
+                onClick={() => setActiveTab(t)}
+                className={cn(
+                  'px-4 py-2 text-sm font-medium rounded-lg transition-colors',
+                  activeTab === t ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                )}
+              >
+                {t === 'swing' ? 'Swing Trade' : 'Opções'}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h2 className="text-base font-semibold text-gray-900">{activeTab === 'swing' ? 'Swing Trade' : 'Opções'}</h2>
+        )}
+        <button
+          onClick={() => openNew(activeTab)}
+          className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          Nova operação
+        </button>
       </div>
 
-      {/* Summary cards */}
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-gray-500">{realizedLabel(visibleTradeTypes)}</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
-          <SummaryCard label="Lucro total" value={formatCurrency(totalProfit)} color="text-emerald-600" />
-          <SummaryCard label="Prejuízo total" value={totalLoss < 0 ? `-${formatCurrency(Math.abs(totalLoss))}` : formatCurrency(0)} color="text-red-600" />
-          <SummaryCard
-            label="Resultado líquido"
-            value={formatCurrency(netResult)}
-            color={netResult >= 0 ? 'text-emerald-600' : 'text-red-600'}
+      {/* Resultado do período */}
+      <section className="bg-white rounded-2xl border border-gray-100">
+        <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2 border-b border-gray-50">
+          <p className="text-xs font-medium text-gray-500">{realizedLabel(visibleTradeTypes)}</p>
+          <div className="flex flex-wrap items-center gap-1">
+            {PERIOD_OPTS.map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => setPeriod(opt.value)}
+                className={cn(
+                  'px-2.5 py-1 text-xs font-medium rounded-lg transition-colors',
+                  period === opt.value ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-100'
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+            {period === 'custom' && (
+              <div className="flex items-center gap-1.5 ml-1">
+                <div className="w-32">
+                  <DateInput size="sm" value={customRange.start} onChange={(v) => setCustomRange((p) => ({ ...p, start: v }))} aria-label="Data inicial" />
+                </div>
+                <span className="text-xs text-gray-400">até</span>
+                <div className="w-32">
+                  <DateInput size="sm" value={customRange.end} onChange={(v) => setCustomRange((p) => ({ ...p, end: v }))} aria-label="Data final" />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-[1.4fr_repeat(4,1fr)] divide-x divide-gray-50">
+          <div className="col-span-2 md:col-span-1 px-5 py-4 border-b md:border-b-0 border-gray-50">
+            <p className="text-xs text-gray-500">Resultado líquido · {periodLabel.toLowerCase()}</p>
+            <p className={cn('mt-1 text-3xl font-bold tabular-nums', netResult >= 0 ? 'text-emerald-600' : 'text-red-600')}>
+              {(netResult > 0 ? '+' : '') + formatCurrency(netResult)}
+            </p>
+          </div>
+          <MiniStat label="Ganhos" value={formatCurrency(totalProfit)} color="text-emerald-600" />
+          <MiniStat label="Perdas" value={totalLoss < 0 ? `-${formatCurrency(Math.abs(totalLoss))}` : formatCurrency(0)} color="text-red-600" />
+          <MiniStat
+            label="Taxa de acerto"
+            value={winRate != null ? fmtNum(winRate, 0) + '%' : '—'}
+            color="text-gray-900"
           />
-          <SummaryCard
+          <MiniStat
             label="Rentab. média"
             value={avgRent != null ? fmtPct(avgRent) : '—'}
             color={avgRent == null ? 'text-gray-400' : avgRent >= 0 ? 'text-emerald-600' : 'text-red-600'}
           />
-          <SummaryCard
-            label="Taxa de acerto"
-            value={winRate != null ? fmtNum(winRate, 1) + '%' : '—'}
-            color={winRate != null ? 'text-blue-600' : 'text-gray-400'}
-          />
         </div>
-      </div>
+      </section>
 
-      {/* Inner tab: Swing | Opções */}
-      {visibleTabs.length > 1 && (
-      <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-fit">
-        {(['swing', 'options'] as TradeTab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setActiveTab(t)}
-            className={cn(
-              'px-4 py-2 text-sm font-medium rounded-lg transition-colors',
-              activeTab === t ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            )}
-          >
-            {t === 'swing' ? 'Swing Trade' : 'Opções'}
-          </button>
-        ))}
-      </div>
+      {/* Swing Trade */}
+      {activeTab === 'swing' && (
+        swingTrades.length === 0 ? (
+          <EmptyState text="Nenhuma operação de Swing Trade no período." onNew={() => openNew('swing')} />
+        ) : (
+          <SwingTable
+            trades={swingTrades}
+            calcs={calcs}
+            onEdit={openEdit}
+            onDelete={(id) => setDeleteConfirm(id)}
+          />
+        )
       )}
 
-      {/* Swing Trade table */}
-      {activeTab === 'swing' && (
-        <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-900">Swing Trade</h2>
-            <button
-              onClick={() => openNew('swing')}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded-lg transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Nova operação
-            </button>
-          </div>
-          {swingTrades.length === 0 ? (
-            <div className="py-12 text-center text-sm text-gray-400">
-              Nenhuma operação de Swing Trade no período.
-            </div>
-          ) : (
-            <SwingTable
-              trades={swingTrades}
+      {/* Opções */}
+      {activeTab === 'options' && (
+        optionsList.length === 0 ? (
+          <EmptyState text="Nenhuma operação de Opções no período." onNew={() => openNew('options')} />
+        ) : (
+          <>
+            <OptionsTotals partial={partial} partialReturn={partialReturn} holdersOnlyReturn={holdersOnlyReturn} capitalTrades={capitalTrades} openExposure={openExposure} />
+            <OptionsTable
+              trades={optionsList}
+              outOfPeriodOpenIds={outOfPeriodOpenIds}
               calcs={calcs}
               onEdit={openEdit}
               onDelete={(id) => setDeleteConfirm(id)}
+              onUpdatePremium={setUpdatingPremium}
+              onCloseOption={setClosing}
             />
-          )}
-        </div>
-      )}
-
-      {/* Options table */}
-      {activeTab === 'options' && (
-        <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-900">Opções</h2>
-            <button
-              onClick={() => openNew('options')}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded-lg transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Nova operação
-            </button>
-          </div>
-          {optionsList.length === 0 ? (
-            <div className="py-12 text-center text-sm text-gray-400">
-              Nenhuma operação de Opções no período.
-            </div>
-          ) : (
-            <>
-              <OptionsTotals partial={partial} partialReturn={partialReturn} holdersOnlyReturn={holdersOnlyReturn} capitalTrades={capitalTrades} openExposure={openExposure} />
-              <OptionsTable
-                trades={optionsList}
-                outOfPeriodOpenIds={outOfPeriodOpenIds}
-                calcs={calcs}
-                onEdit={openEdit}
-                onDelete={(id) => setDeleteConfirm(id)}
-                onUpdatePremium={setUpdatingPremium}
-                onCloseOption={setClosing}
-              />
-            </>
-          )}
-        </div>
+          </>
+        )
       )}
 
       {/* Delete confirm */}
@@ -687,123 +665,145 @@ function SwingTable({ trades, calcs, onEdit, onDelete }: {
   const closed = trades.filter((t) => t.status === 'closed')
 
   const totals = useMemo(() => {
-    let profit = 0, loss = 0
-    for (const t of closed) {
-      const c = calcs.get(t.id)
-      if (c?.resultado != null) {
-        if (c.resultado > 0) profit += c.resultado
-        else loss += c.resultado
-      }
-    }
-    return { profit, loss, net: profit + loss, total: closed.length }
+    let net = 0
+    for (const t of closed) net += calcs.get(t.id)?.resultado ?? 0
+    return { net }
   }, [closed, calcs])
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs min-w-[900px]">
-        <thead>
-          <tr className="border-b border-gray-50 text-gray-400 font-medium">
-            <th className="px-4 py-3 text-left">Status</th>
-            <th className="px-4 py-3 text-left">Ticker</th>
-            <th className="px-4 py-3 text-left">Entrada</th>
-            <th className="px-4 py-3 text-left">Saída</th>
-            <th className="px-4 py-3 text-right">Qtd</th>
-            <th className="px-4 py-3 text-right">P. entrada</th>
-            <th className="px-4 py-3 text-right">P. saída</th>
-            <th className="px-4 py-3 text-right">Stop</th>
-            <th className="px-4 py-3 text-right">Target</th>
-            <th className="px-4 py-3 text-right">Taxas</th>
-            <th className="px-4 py-3 text-right">Resultado</th>
-            <th className="px-4 py-3 text-right">Rent%</th>
-            <th className="px-4 py-3 text-right">Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {open.length > 0 && (
-            <>
-              <tr><td colSpan={13} className="px-4 py-2 bg-amber-50 text-amber-700 text-xs font-semibold">Em aberto ({open.length})</td></tr>
-              {open.map((t) => {
-                const c = calcs.get(t.id)
-                return (
-                  <tr key={t.id} className="border-t border-amber-50 bg-amber-50/30 hover:bg-amber-50/60">
-                    <td className="px-4 py-2.5"><StatusBadge status="open" /></td>
-                    <td className="px-4 py-2.5 font-semibold text-gray-900">{t.ticker}</td>
-                    <td className="px-4 py-2.5 text-gray-600">{t.entry_date}</td>
-                    <td className="px-4 py-2.5 text-gray-400">—</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(t.quantity, 0)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(t.entry_price, 4)}</td>
-                    <td className="px-4 py-2.5 text-right text-gray-400">—</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-red-500">
-                      {t.stop_loss != null ? (
-                        <span title={`${c?.toStop != null ? fmtPct(c.toStop) : ''}`}>
-                          {fmtNum(t.stop_loss, 2)}
-                          {c?.toStop != null && <span className="ml-1 text-red-400">({fmtPct(c.toStop)})</span>}
+    <div className="space-y-5">
+      {open.length > 0 && (
+        <section>
+          <SectionTitle label="Em aberto" count={open.length} dot="bg-amber-400" />
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {open.map((t) => {
+              const c = calcs.get(t.id)
+              return (
+                <div key={t.id} className="group bg-white rounded-2xl border border-gray-100 p-4 hover:border-gray-200 transition-colors">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-base font-semibold text-gray-900">{t.ticker}</p>
+                      <p className="text-xs text-gray-400">desde {formatDate(t.entry_date)}</p>
+                    </div>
+                    <RowActions onEdit={() => onEdit(t)} onDelete={() => onDelete(t.id)} />
+                  </div>
+                  <div className="mt-3 flex items-baseline justify-between">
+                    <p className="text-xs text-gray-500 tabular-nums">{fmtNum(t.quantity, 0)} × {fmtNum(t.entry_price, 2)}</p>
+                    <p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(c?.invested ?? 0)}</p>
+                  </div>
+                  {(t.stop_loss != null || t.target_price != null) && (
+                    <div className="mt-3 pt-3 border-t border-gray-50 flex gap-2 text-xs">
+                      {t.stop_loss != null && (
+                        <span className="flex-1 rounded-lg bg-red-50 px-2 py-1.5 text-red-700 tabular-nums">
+                          Stop {fmtNum(t.stop_loss, 2)}
+                          {c?.toStop != null && <span className="block text-red-500">{fmtPct(c.toStop)}</span>}
                         </span>
-                      ) : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-emerald-600">
-                      {t.target_price != null ? (
-                        <span>
-                          {fmtNum(t.target_price, 2)}
-                          {c?.toTarget != null && <span className="ml-1 text-emerald-500">({fmtPct(c.toTarget)})</span>}
+                      )}
+                      {t.target_price != null && (
+                        <span className="flex-1 rounded-lg bg-emerald-50 px-2 py-1.5 text-emerald-700 tabular-nums">
+                          Alvo {fmtNum(t.target_price, 2)}
+                          {c?.toTarget != null && <span className="block text-emerald-600">{fmtPct(c.toTarget)}</span>}
                         </span>
-                      ) : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(t.fees, 2)}</td>
-                    <td className="px-4 py-2.5 text-right text-gray-400">Em aberto</td>
-                    <td className="px-4 py-2.5 text-right text-gray-400">—</td>
-                    <td className="px-4 py-2.5 text-right"><RowActions onEdit={() => onEdit(t)} onDelete={() => onDelete(t.id)} /></td>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {closed.length > 0 && (
+        <section>
+          <SectionTitle label="Encerradas" count={closed.length} dot="bg-gray-300" />
+          <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[640px]">
+                <thead>
+                  <tr className="border-b border-gray-100 text-xs text-gray-400">
+                    <th className="px-5 py-3 text-left font-medium">Ativo</th>
+                    <th className="px-3 py-3 text-left font-medium">Período</th>
+                    <th className="px-3 py-3 text-right font-medium">Qtd</th>
+                    <th className="px-3 py-3 text-right font-medium">Compra → venda</th>
+                    <th className="px-3 py-3 text-right font-medium">Resultado</th>
+                    <th className="px-3 py-3 w-16"><span className="sr-only">Ações</span></th>
                   </tr>
-                )
-              })}
-            </>
-          )}
-          {closed.length > 0 && (
-            <>
-              <tr><td colSpan={13} className="px-4 py-2 bg-gray-50 text-gray-500 text-xs font-semibold">Encerradas ({closed.length})</td></tr>
-              {closed.map((t) => {
-                const c = calcs.get(t.id)
-                const pos = c?.resultado != null && c.resultado >= 0
-                return (
-                  <tr key={t.id} className="border-t border-gray-50 hover:bg-gray-50">
-                    <td className="px-4 py-2.5"><StatusBadge status="closed" /></td>
-                    <td className="px-4 py-2.5 font-semibold text-gray-900">{t.ticker}</td>
-                    <td className="px-4 py-2.5 text-gray-600">{t.entry_date}</td>
-                    <td className="px-4 py-2.5 text-gray-600">{t.exit_date ?? '—'}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(t.quantity, 0)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(t.entry_price, 4)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{t.exit_price != null ? fmtNum(t.exit_price, 4) : '—'}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-gray-400">{t.stop_loss != null ? fmtNum(t.stop_loss, 2) : '—'}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-gray-400">{t.target_price != null ? fmtNum(t.target_price, 2) : '—'}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(t.fees, 2)}</td>
-                    <td className={cn('px-4 py-2.5 text-right tabular-nums font-semibold', c?.resultado != null ? (pos ? 'text-emerald-600' : 'text-red-600') : 'text-gray-400')}>
-                      {c?.resultado != null ? (pos ? '+' : '') + formatCurrency(c.resultado) : '—'}
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {closed.map((t) => {
+                    const c = calcs.get(t.id)
+                    const pos = c?.resultado != null && c.resultado >= 0
+                    return (
+                      <tr key={t.id} className="hover:bg-gray-50/60">
+                        <td className="px-5 py-3 font-semibold text-gray-900">{t.ticker}</td>
+                        <td className="px-3 py-3 text-xs text-gray-500 whitespace-nowrap">
+                          {formatDate(t.entry_date)} → {t.exit_date ? formatDate(t.exit_date) : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-right tabular-nums text-gray-600">{fmtNum(t.quantity, 0)}</td>
+                        <td className="px-3 py-3 text-right tabular-nums text-gray-600 whitespace-nowrap" title={`Taxas: ${formatCurrency(t.fees)}`}>
+                          {fmtNum(t.entry_price, 2)} → {t.exit_price != null ? fmtNum(t.exit_price, 2) : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <span className={cn('block font-semibold tabular-nums', c?.resultado != null ? (pos ? 'text-emerald-600' : 'text-red-600') : 'text-gray-400')}>
+                            {c?.resultado != null ? (pos ? '+' : '') + formatCurrency(c.resultado) : '—'}
+                          </span>
+                          {c?.rentPct != null && (
+                            <span className={cn('block text-xs tabular-nums', pos ? 'text-emerald-500' : 'text-red-500')}>{fmtPct(c.rentPct)}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3"><RowActions onEdit={() => onEdit(t)} onDelete={() => onDelete(t.id)} /></td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-gray-100 bg-gray-50/70 text-xs">
+                    <td colSpan={4} className="px-5 py-3 text-gray-500">Total das encerradas</td>
+                    <td className={cn('px-3 py-3 text-right font-semibold tabular-nums', totals.net >= 0 ? 'text-emerald-600' : 'text-red-600')}>
+                      {(totals.net >= 0 ? '+' : '') + formatCurrency(totals.net)}
                     </td>
-                    <td className={cn('px-4 py-2.5 text-right tabular-nums font-semibold', c?.rentPct != null ? (pos ? 'text-emerald-600' : 'text-red-600') : 'text-gray-400')}>
-                      {c?.rentPct != null ? fmtPct(c.rentPct) : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right"><RowActions onEdit={() => onEdit(t)} onDelete={() => onDelete(t.id)} /></td>
+                    <td />
                   </tr>
-                )
-              })}
-            </>
-          )}
-        </tbody>
-        <tfoot>
-          <tr className="border-t-2 border-gray-100 bg-gray-50 font-semibold text-xs">
-            <td colSpan={10} className="px-4 py-3 text-gray-500">{closed.length} operação(ões) encerrada(s)</td>
-            <td className="px-4 py-3 text-right">
-              <span className={totals.net >= 0 ? 'text-emerald-600' : 'text-red-600'}>
-                {(totals.net >= 0 ? '+' : '') + formatCurrency(totals.net)}
-              </span>
-            </td>
-            <td colSpan={2} className="px-4 py-3 text-right text-gray-400">
-              L: <span className="text-emerald-600">{formatCurrency(totals.profit)}</span>{' '}
-              P: <span className="text-red-600">{totals.loss < 0 ? `-${formatCurrency(Math.abs(totals.loss))}` : '—'}</span>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function SectionTitle({ label, count, dot, right }: { label: string; count: number; dot: string; right?: React.ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+        <span className={cn('w-2 h-2 rounded-full', dot)} />
+        {label}
+        <span className="text-xs font-normal text-gray-400">{count}</span>
+      </h3>
+      {right}
+    </div>
+  )
+}
+
+function MiniStat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div className="px-5 py-4">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className={cn('mt-1 text-lg font-semibold tabular-nums', color)}>{value}</p>
+    </div>
+  )
+}
+
+function EmptyState({ text, onNew }: { text: string; onNew: () => void }) {
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 py-12 text-center">
+      <p className="text-sm text-gray-400">{text}</p>
+      <button onClick={onNew} className="mt-3 text-sm font-medium text-emerald-600 hover:text-emerald-700">
+        Registrar operação
+      </button>
     </div>
   )
 }
@@ -829,7 +829,7 @@ function PartialResultCard({ partial: p, returnPct, holdersOnlyReturn }: {
       valueColor={signColor}
       valueSuffix={hasResult && returnPct != null && (
         <span className="group">
-          <span tabIndex={holdersOnlyReturn ? 0 : undefined} className={cn('text-xl font-semibold tabular-nums focus:outline-none', returnColor(returnPct))}>
+          <span tabIndex={holdersOnlyReturn ? 0 : undefined} className={cn('text-sm font-semibold tabular-nums focus:outline-none', returnColor(returnPct))}>
             {fmtPct(returnPct)}
           </span>
           {holdersOnlyReturn && (
@@ -856,7 +856,7 @@ function TotalCard({ label, hint, value, valueColor = 'text-gray-900', valueSuff
   children?: React.ReactNode
 }) {
   return (
-    <div className={cn('relative bg-white rounded-2xl border px-4 py-3', attention ? 'border-amber-300' : 'border-gray-100')}>
+    <div className={cn('relative px-5 py-4', attention && 'bg-amber-50/60')}>
       {/* Altura reservada: mesmo com rótulo em duas linhas, os valores ficam alinhados. */}
       <div className="flex items-start gap-1 min-h-[2rem]">
         <p className="text-xs leading-4 text-gray-500 font-medium">{label}</p>
@@ -873,7 +873,7 @@ function TotalCard({ label, hint, value, valueColor = 'text-gray-900', valueSuff
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-        <p className={cn('text-2xl font-semibold tabular-nums leading-tight', valueColor)}>{value}</p>
+        <p className={cn('text-lg font-semibold tabular-nums leading-tight', valueColor)}>{value}</p>
         {valueSuffix}
       </div>
       {children}
@@ -894,7 +894,7 @@ function OptionsTotals({ partial, partialReturn, holdersOnlyReturn, capitalTrade
 }) {
   const s = useMemo(() => summarizeOptions(capitalTrades.map(optionInputFromTrade)), [capitalTrades])
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-4 border-b border-gray-50">
+    <div className="bg-white rounded-2xl border border-gray-100 overflow-visible grid grid-cols-2 lg:grid-cols-4 divide-x divide-gray-50 [&>*:first-child]:rounded-l-2xl [&>*:last-child]:rounded-r-2xl">
       <PartialResultCard partial={partial} returnPct={partialReturn} holdersOnlyReturn={holdersOnlyReturn} />
       <TotalCard label="Capital pago (titular)" hint="Titulares, entradas dentro do período" value={formatCurrency(s.paid)} />
       <TotalCard label="Prêmio recebido (lançador)" hint="Lançadores, entradas dentro do período" value={formatCurrency(s.received)} />
@@ -923,74 +923,62 @@ function OptionsTable({ trades, outOfPeriodOpenIds, calcs, onEdit, onDelete, onU
 }) {
   const todayBr = todayInBrazil()
   const open = trades.filter((t) => t.option_status === 'open')
-  const exercised = trades.filter((t) => t.option_status === 'exercised')
-  const expired = trades.filter((t) => t.option_status === 'expired')
-  const closed = trades.filter((t) => t.option_status === 'closed')
-
-  function GroupHeader({ label, count, color }: { label: string; count: number; color: string }) {
-    return (
-      <tr><td colSpan={14} className={cn('px-4 py-2 text-xs font-semibold', color)}>{label} ({count})</td></tr>
-    )
-  }
+  const finished = trades.filter((t) => t.option_status !== 'open')
+  const [showFinished, setShowFinished] = useState(open.length === 0)
+  const finishedNet = finished.reduce((s, t) => s + (calcs.get(t.id)?.resultado ?? 0), 0)
 
   function OptionRow({ t }: { t: TradeOperation }) {
     const c = calcs.get(t.id)
     const pos = c?.resultado != null && c.resultado >= 0
-    const isExpired = t.option_status === 'expired'
     const isOpen = t.option_status === 'open'
     const hasTargetOrStop = isOpen && (t.target_price != null || t.stop_loss != null)
     const daysLeft = isOpen && t.expiration_date ? daysBetween(todayBr, t.expiration_date) : null
     return (
       <>
-      <tr className="group border-t border-gray-50 hover:bg-gray-50">
-        <td className="px-4 py-2.5">
-          {isExpired
-            ? <span className="text-xs font-semibold text-red-600">💀 Virou pó</span>
-            : <OptionStatusBadge status={t.option_status as OptionStatus} />}
-          {outOfPeriodOpenIds.has(t.id) && (
-            <span className="block mt-0.5 text-gray-400" title={`Entrada em ${formatDate(t.entry_date)}`}>fora do período</span>
+      <tr className="group hover:bg-gray-50/60">
+        <td className="px-5 py-3">
+          <div className="flex items-center gap-2">
+            <p className="font-semibold text-gray-900">{t.option_series ?? t.ticker}</p>
+            {t.option_type && (
+              <span className={cn('text-[10px] font-semibold px-1.5 py-0.5 rounded', t.option_type === 'call' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700')}>
+                {t.option_type.toUpperCase()}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-400">
+            {t.ticker} · {t.position === 'holder' ? 'Titular' : 'Lançador'}
+            {!isOpen && <> · <OptionOutcome status={t.option_status as OptionStatus} /></>}
+            {outOfPeriodOpenIds.has(t.id) && <span title={`Entrada em ${formatDate(t.entry_date)}`}> · fora do período</span>}
+          </p>
+        </td>
+        <td className="px-3 py-3 whitespace-nowrap">
+          <p className="tabular-nums text-gray-700">{t.strike != null ? fmtNum(t.strike, 2) : '—'}</p>
+          <p className={cn('text-xs', daysLeft != null && daysLeft <= 7 ? 'text-amber-600 font-medium' : 'text-gray-400')}>
+            {t.expiration_date ? formatDate(t.expiration_date) : '—'}
+            {daysLeft != null && (daysLeft < 0 ? ` · venceu há ${-daysLeft}d` : daysLeft === 0 ? ' · vence hoje' : ` · ${daysLeft}d`)}
+          </p>
+        </td>
+        <td className="px-3 py-3 text-right whitespace-nowrap" title={`Taxas: ${formatCurrency(t.fees)}`}>
+          <p className="tabular-nums text-gray-700">{fmtNum(t.quantity, 0)} × {t.premium != null ? fmtNum(t.premium, 2) : '—'}</p>
+          {!isOpen && (
+            <p className="text-xs text-gray-400 tabular-nums">
+              {t.option_status === 'exercised' && t.underlying_price_at_exercise != null
+                ? `ação a ${fmtNum(t.underlying_price_at_exercise, 2)}`
+                : t.exit_price != null ? `saída ${fmtNum(t.exit_price, 2)}` : ''}
+            </p>
           )}
         </td>
-        <td className="px-4 py-2.5 font-semibold text-gray-900">{t.ticker}</td>
-        <td className="px-4 py-2.5 text-gray-700">{t.option_series ?? '—'}</td>
-        <td className="px-4 py-2.5 text-gray-700">{t.position === 'holder' ? 'Titular' : 'Lançador'}</td>
-        <td className="px-4 py-2.5">
-          {t.option_type && (
-            <span className={cn('text-xs font-semibold px-1.5 py-0.5 rounded', t.option_type === 'call' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700')}>
-              {t.option_type.toUpperCase()}
-            </span>
-          )}
+        <td className="px-3 py-3 text-right whitespace-nowrap">
+          <p className={cn('font-semibold tabular-nums', c?.resultado != null ? (pos ? 'text-emerald-600' : 'text-red-600') : 'text-gray-400')}>
+            {c?.resultado != null ? (pos ? '+' : '') + formatCurrency(c.resultado) : 'sem prêmio atual'}
+          </p>
+          <p className="text-xs text-gray-400 tabular-nums">
+            {c?.rentPct != null && <span className={pos ? 'text-emerald-500' : 'text-red-500'}>{fmtPct(c.rentPct)}</span>}
+            {c?.rentPct != null && c.rentLabel && ` ${c.rentLabel}`}
+            {c?.resultKind === 'unrealized' && ` · parcial${t.current_premium_updated_at ? ` (${fmtDayMonth(t.current_premium_updated_at)})` : ''}`}
+          </p>
         </td>
-        <td className="px-4 py-2.5 text-right tabular-nums">{t.strike != null ? fmtNum(t.strike, 2) : '—'}</td>
-        <td className="px-4 py-2.5 text-gray-600">
-          {t.expiration_date ? formatDate(t.expiration_date) : '—'}
-          {daysLeft != null && (
-            <span className={cn('block', daysLeft <= 7 ? 'text-amber-600 font-medium' : 'text-gray-400')}>
-              {daysLeft < 0 ? `venceu há ${-daysLeft}d` : daysLeft === 0 ? 'vence hoje' : `${daysLeft}d`}
-            </span>
-          )}
-        </td>
-        <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(t.quantity, 0)}</td>
-        <td className="px-4 py-2.5 text-right tabular-nums">{t.premium != null ? fmtNum(t.premium, 4) : '—'}</td>
-        <td className="px-2 py-2.5 text-right tabular-nums">
-          {t.option_status === 'exercised' && t.underlying_price_at_exercise != null
-            ? <span title="Preço da ação no exercício">Ação {fmtNum(t.underlying_price_at_exercise, 2)}</span>
-            : t.exit_price != null ? fmtNum(t.exit_price, 4) : '—'}
-        </td>
-        <td className="px-2 py-2.5 text-right tabular-nums">{fmtNum(t.fees, 2)}</td>
-        <td className={cn('px-4 py-2.5 text-right tabular-nums font-semibold', c?.resultado != null ? (pos ? 'text-emerald-600' : 'text-red-600') : 'text-gray-400')}>
-          {c?.resultado != null ? (pos ? '+' : '') + formatCurrency(c.resultado) : 'Em aberto'}
-          {c?.resultKind === 'unrealized' && (
-            <span className="block font-normal text-gray-400">
-              parcial{t.current_premium_updated_at && ` · atualizado em ${fmtDayMonth(t.current_premium_updated_at)}`}
-            </span>
-          )}
-        </td>
-        <td className={cn('px-4 py-2.5 text-right tabular-nums font-semibold', c?.rentPct != null ? (pos ? 'text-emerald-600' : 'text-red-600') : 'text-gray-400')}>
-          {c?.rentPct != null ? fmtPct(c.rentPct) : '—'}
-          {c?.rentPct != null && c.rentLabel && <span className="block font-normal text-gray-400">{c.rentLabel}</span>}
-        </td>
-        <td className={cn('px-4 py-2.5 text-right group-hover:bg-gray-50', STICKY_ACTIONS)}>
+        <td className={cn('px-3 py-3 text-right group-hover:bg-gray-50', STICKY_ACTIONS)}>
           <div className="flex items-center gap-1 justify-end">
             {isOpen && (
               <>
@@ -1018,7 +1006,7 @@ function OptionsTable({ trades, outOfPeriodOpenIds, calcs, onEdit, onDelete, onU
       </tr>
       {hasTargetOrStop && (
         <tr>
-          <td colSpan={14} className="px-4 pb-2.5">
+          <td colSpan={5} className="px-5 pb-3 -mt-1">
             <TargetIndicator
               target={computeTarget(targetInputFromTrade(t, todayBr))}
               targetPremium={t.target_price}
@@ -1031,56 +1019,69 @@ function OptionsTable({ trades, outOfPeriodOpenIds, calcs, onEdit, onDelete, onU
     )
   }
 
+  function Table({ rows }: { rows: TradeOperation[] }) {
+    return (
+      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[720px]">
+            <thead>
+              <tr className="border-b border-gray-100 text-xs text-gray-400">
+                <th className="px-5 py-3 text-left font-medium">Opção</th>
+                <th className="px-3 py-3 text-left font-medium">Strike · vencimento</th>
+                <th className="px-3 py-3 text-right font-medium">Qtd × prêmio</th>
+                <th className="px-3 py-3 text-right font-medium">Resultado</th>
+                <th className={cn('px-3 py-3 w-24', STICKY_ACTIONS)}><span className="sr-only">Ações</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-50">
+              {rows.map((t) => <OptionRow key={t.id} t={t} />)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs min-w-[1100px]">
-        <thead>
-          <tr className="border-b border-gray-50 text-gray-400 font-medium">
-            <th className="px-4 py-3 text-left">Status</th>
-            <th className="px-4 py-3 text-left">Ativo obj.</th>
-            <th className="px-4 py-3 text-left">Série</th>
-            <th className="px-4 py-3 text-left">Posição</th>
-            <th className="px-4 py-3 text-left">Tipo</th>
-            <th className="px-4 py-3 text-right">Strike</th>
-            <th className="px-4 py-3 text-left">Vencimento</th>
-            <th className="px-4 py-3 text-right">Qtd</th>
-            <th className="px-4 py-3 text-right">Prêmio</th>
-            <th className="px-2 py-3 text-right">P. saída</th>
-            <th className="px-2 py-3 text-right">Taxas</th>
-            <th className="px-4 py-3 text-right">Resultado</th>
-            <th className="px-4 py-3 text-right">Rent%</th>
-            <th className={cn('px-4 py-3 text-right', STICKY_ACTIONS)}>Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {open.length > 0 && (
-            <>
-              <GroupHeader label="Em aberto" count={open.length} color="bg-amber-50 text-amber-700" />
-              {open.map((t) => <OptionRow key={t.id} t={t} />)}
-            </>
-          )}
-          {exercised.length > 0 && (
-            <>
-              <GroupHeader label="Exercidas" count={exercised.length} color="bg-emerald-50 text-emerald-700" />
-              {exercised.map((t) => <OptionRow key={t.id} t={t} />)}
-            </>
-          )}
-          {closed.length > 0 && (
-            <>
-              <GroupHeader label="Encerradas manualmente" count={closed.length} color="bg-gray-50 text-gray-600" />
-              {closed.map((t) => <OptionRow key={t.id} t={t} />)}
-            </>
-          )}
-          {expired.length > 0 && (
-            <>
-              <GroupHeader label="💀 Virou pó" count={expired.length} color="bg-red-50 text-red-700" />
-              {expired.map((t) => <OptionRow key={t.id} t={t} />)}
-            </>
-          )}
-        </tbody>
-      </table>
+    <div className="space-y-5">
+      {open.length > 0 && (
+        <section>
+          <SectionTitle label="Em aberto" count={open.length} dot="bg-amber-400" />
+          <Table rows={open} />
+        </section>
+      )}
+      {finished.length > 0 && (
+        <section>
+          <SectionTitle
+            label="Encerradas"
+            count={finished.length}
+            dot="bg-gray-300"
+            right={
+              <div className="flex items-center gap-3">
+                <span className={cn('text-xs font-semibold tabular-nums', finishedNet >= 0 ? 'text-emerald-600' : 'text-red-600')}>
+                  {(finishedNet >= 0 ? '+' : '') + formatCurrency(finishedNet)}
+                </span>
+                <button onClick={() => setShowFinished((v) => !v)} className="text-xs font-medium text-gray-500 hover:text-gray-800">
+                  {showFinished ? 'Esconder' : 'Mostrar'}
+                </button>
+              </div>
+            }
+          />
+          {showFinished && <Table rows={finished} />}
+        </section>
+      )}
     </div>
   )
+}
+
+function OptionOutcome({ status }: { status: OptionStatus }) {
+  const cls: Record<OptionStatus, string> = {
+    open: 'text-amber-600',
+    exercised: 'text-emerald-600',
+    closed: 'text-gray-500',
+    expired: 'text-red-600',
+  }
+  return <span className={cn('font-medium', cls[status])}>{status === 'expired' ? 'virou pó' : OPTION_STATUS_LABELS[status].toLowerCase()}</span>
 }
 
 // ─── Trade Form ───────────────────────────────────────────────────────────────
@@ -1135,7 +1136,7 @@ function TradeForm({ formTab, form, setF, previewCalc, isPending, isEditing, onS
             </FormRow>
             <div className="grid grid-cols-2 gap-3">
               <FormRow label="Data entrada *">
-                <input type="date" value={form.entry_date} onChange={(e) => setF('entry_date', e.target.value)} className={inputCls} />
+                <DateInput value={form.entry_date} onChange={(v) => setF('entry_date', v)} />
               </FormRow>
               <FormRow label="Status">
                 <ToggleGroup
@@ -1167,7 +1168,7 @@ function TradeForm({ formTab, form, setF, previewCalc, isPending, isEditing, onS
             {isClosed && (
               <div className="grid grid-cols-2 gap-3">
                 <FormRow label="Data saída">
-                  <input type="date" value={form.exit_date} onChange={(e) => setF('exit_date', e.target.value)} className={inputCls} />
+                  <DateInput value={form.exit_date} onChange={(v) => setF('exit_date', v)} />
                 </FormRow>
                 <FormRow label="Preço saída">
                   <input type="text" inputMode="decimal" value={form.exit_price} onChange={(e) => setF('exit_price', e.target.value)} className={inputCls} placeholder="0,00" />
@@ -1201,12 +1202,12 @@ function TradeForm({ formTab, form, setF, previewCalc, isPending, isEditing, onS
                 />
               </FormRow>
               <FormRow label="Vencimento *">
-                <input type="date" value={form.expiration_date} onChange={(e) => setF('expiration_date', e.target.value)} className={inputCls} />
+                <DateInput value={form.expiration_date} onChange={(v) => setF('expiration_date', v)} />
               </FormRow>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <FormRow label="Data entrada *">
-                <input type="date" value={form.entry_date} onChange={(e) => setF('entry_date', e.target.value)} className={inputCls} />
+                <DateInput value={form.entry_date} onChange={(v) => setF('entry_date', v)} />
               </FormRow>
               <FormRow label="Strike (R$) *">
                 <input type="text" inputMode="decimal" value={form.strike} onChange={(e) => setF('strike', e.target.value)} className={inputCls} placeholder="0,00" />
@@ -1539,7 +1540,7 @@ function CloseOptionForm({ trade, isPending, onSubmit, onClose }: {
             <input type="text" inputMode="decimal" value={exitPremium} onChange={(e) => setExitPremium(e.target.value)} className={inputCls} placeholder="0,00" />
           </FormRow>
           <FormRow label="Data *">
-            <input type="date" value={exitDate} onChange={(e) => setExitDate(e.target.value)} className={inputCls} />
+            <DateInput value={exitDate} onChange={setExitDate} />
           </FormRow>
           <FormRow label="Quantidade encerrada *">
             <input type="text" inputMode="numeric" value={closedQtyRaw} onChange={(e) => setClosedQtyRaw(e.target.value)} className={inputCls} />
@@ -1677,31 +1678,6 @@ function ToggleGroup({ value, options, onChange }: {
   )
 }
 
-function StatusBadge({ status }: { status: 'open' | 'closed' }) {
-  return (
-    <span className={cn(
-      'inline-block text-xs font-semibold px-1.5 py-0.5 rounded-full',
-      status === 'open' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600'
-    )}>
-      {status === 'open' ? 'Aberta' : 'Encerrada'}
-    </span>
-  )
-}
-
-function OptionStatusBadge({ status }: { status: OptionStatus }) {
-  const map: Record<OptionStatus, string> = {
-    open: 'bg-amber-100 text-amber-700',
-    exercised: 'bg-emerald-100 text-emerald-700',
-    expired: 'bg-red-100 text-red-700',
-    closed: 'bg-gray-100 text-gray-600',
-  }
-  return (
-    <span className={cn('inline-block text-xs font-semibold px-1.5 py-0.5 rounded-full', map[status])}>
-      {OPTION_STATUS_LABELS[status]}
-    </span>
-  )
-}
-
 function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
   return (
     <div className="flex items-center gap-1 justify-end">
@@ -1711,15 +1687,6 @@ function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => 
       <button onClick={onDelete} className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors">
         <Trash2 className="w-3.5 h-3.5" />
       </button>
-    </div>
-  )
-}
-
-function SummaryCard({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <div className="bg-white rounded-2xl border border-gray-100 px-4 py-3">
-      <p className="text-xs text-gray-500 font-medium mb-1">{label}</p>
-      <p className={cn('text-2xl font-semibold tabular-nums leading-tight', color)}>{value}</p>
     </div>
   )
 }
