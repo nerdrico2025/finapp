@@ -78,6 +78,13 @@ describe('parseNectonWorkbook', () => {
     expect(rows.slice(0, -1).every(r => !r.warning)).toBe(true)
   })
 
+  it('Saldo Final sem valor ("-") não vira linha com erro', () => {
+    const conta = CONTA.map(r => r[2] === 'Saldo Final + Rendimento Provisionado de Saldo Remunerado' ? ['', r[1], r[2], '-', 1765.54] : r)
+    const out = parseNectonWorkbook({ ...WB, 'Conta Corrente': conta })
+    expect(out).toHaveLength(9)
+    expect(out.filter(r => r.error)).toEqual([])
+  })
+
   it('coluna Saldo fecha (arquivo do mais antigo para o mais recente)', () => {
     expect(checkBalanceChain(rows)).toMatchObject({ ok: true, openingBalance: 0, closingBalance: 1765.56 })
   })

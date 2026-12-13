@@ -150,6 +150,8 @@ export function parseNectonWorkbook(wb: Workbook): ParsedRow[] {
       continue
     }
     const amount = cellToNumber(rawValue)
+    // "Saldo Final + Rendimento Provisionado" sem valor ("-") só informa o saldo: não é lançamento.
+    if (amount === null && /^saldo final/i.test(description)) continue
     if (amount === null) {
       out.push({ date, description, amount: 0, type: 'expense', raw, balance, error: `${AMOUNT_NOT_RECOGNIZED}: "${String(rawValue ?? '')}" (${description})` })
       continue
