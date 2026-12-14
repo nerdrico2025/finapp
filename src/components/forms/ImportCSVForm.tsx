@@ -1416,6 +1416,15 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
                                 vários pares pendentes possíveis
                               </span>
                             )}
+                            {isTransferRow(row.transfer) && row.transfer.coveredWarning && row.transfer.destinationAccountId && (
+                              <span
+                                className="flex items-center gap-1 mt-0.5 text-[10px] font-medium text-amber-700"
+                                title={`O extrato de ${accountName(row.transfer.destinationAccountId)} já está importado nesse período e não tem esse valor. Se a transferência for criada, ${accountName(row.transfer.destinationAccountId)} ganha um lançamento novo e o saldo dela muda. Confira se o dinheiro ${row.type === 'income' ? 'veio' : 'foi'} mesmo dessa conta, ou se é Aplicação/Resgate.`}
+                              >
+                                <AlertTriangle className="w-3 h-3 shrink-0" />
+                                {`${accountName(row.transfer.destinationAccountId)} já tem extrato desse dia sem esse valor — confira antes de marcar`}
+                              </span>
+                            )}
                             {row.duplicate && (
                               <span
                                 className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-medium text-orange-600"

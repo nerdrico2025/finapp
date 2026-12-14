@@ -29,6 +29,25 @@ export interface RowTransferState {
   pixSuggested?: boolean
   /** Várias pernas pendentes possíveis, sem data exata e empatadas — não absorve. */
   pendingTie?: boolean
+  /** Receitas/despesas a poucos dias em outras contas (TransferDetection.nearby). */
+  nearby?: TransferCandidate[]
+  /** Contas cujo extrato já cobre a data da linha (TransferDetection.coveredAccountIds). */
+  coveredAccountIds?: string[]
+  /**
+   * Vai criar uma perna nova numa conta cujo extrato já cobre o dia e não tem
+   * esse valor: quase sempre o dinheiro já está lá de outro jeito (outra
+   * conta, Aplicação/Resgate, despesa). A linha fica desmarcada até o usuário
+   * conferir.
+   */
+  coveredWarning?: boolean
+}
+
+/** Campos de contexto que acompanham o estado em qualquer edição. */
+function contextOf(t: { nearby?: TransferCandidate[]; coveredAccountIds?: string[] } | null | undefined) {
+  return {
+    ...(t?.nearby?.length ? { nearby: t.nearby } : {}),
+    ...(t?.coveredAccountIds?.length ? { coveredAccountIds: t.coveredAccountIds } : {}),
+  }
 }
 
 export const TRANSFER_STATUS_LABEL: Record<Exclude<RowTransferStatus, 'none'>, string> = {
@@ -42,6 +61,7 @@ export const TRANSFER_STATUS_LABEL: Record<Exclude<RowTransferStatus, 'none'>, s
 /** Converte a saída do motor. Pares dentro do lote não existem na importação de uma conta só. */
 export function fromDetection(d: TransferDetection | null): RowTransferState | null {
   if (!d || d.status === 'none') return null
+  const covered = d.action?.kind === 'createPair' && !!d.coveredAccountIds?.includes(d.action.counterpartAccountId)
   const a = d.action
   const action: ImportTransferAction | null =
     a?.kind === 'absorb' || a?.kind === 'convert' || a?.kind === 'createPair' ? a : null
@@ -53,6 +73,8 @@ export function fromDetection(d: TransferDetection | null): RowTransferState | n
     alreadyRecorded: d.alreadyRecorded && action?.kind === 'absorb',
     manual: false,
     ...(d.pendingTie ? { pendingTie: true } : {}),
+    ...contextOf(d),
+    ...(covered ? { coveredWarning: true } : {}),
   }
 }
 
@@ -86,14 +108,16 @@ export function markAsTransfer(t: RowTransferState | null | undefined): RowTrans
   return {
     status: 'unassigned', action: null, candidates: t?.candidates ?? [],
     destinationAccountId: null, alreadyRecorded: false, manual: true, holder: t?.holder ?? false,
+    ...contextOf(t),
   }
 }
 
 /** Sinal "titular": transferência pré-marcada, destino a escolher. */
-export function holderTransfer(): RowTransferState {
+export function holderTransfer(detection?: TransferDetection | null): RowTransferState {
   return {
     status: 'unassigned', action: null, candidates: [],
     destinationAccountId: null, alreadyRecorded: false, manual: false, holder: true,
+    ...contextOf(detection),
   }
 }
 
@@ -108,7 +132,7 @@ export function previewTransferState(
   /** O perfil do banco garante que é dinheiro do próprio titular (ex.: Pix na corretora). */
   ownTransfer = false,
 ): RowTransferState | null {
-  return fromDetection(detection) ?? ((ownTransfer || matchesHolder(description, holder)) ? holderTransfer() : null)
+  return fromDetection(detection) ?? ((ownTransfer || matchesHolder(description, holder)) ? holderTransfer(detection) : null)
 }
 
 /** "Não é transferência". */
@@ -116,6 +140,7 @@ export function clearTransfer(t: RowTransferState | null | undefined): RowTransf
   return {
     status: 'none', action: null, candidates: t?.candidates ?? [],
     destinationAccountId: null, alreadyRecorded: false, manual: true,
+    ...contextOf(t),
   }
 }
 
@@ -133,24 +158,34 @@ export function chooseCandidate(t: RowTransferState, c: TransferCandidate): RowT
     destinationAccountId: counterpartOf(c),
     alreadyRecorded: c.kind === 'leg',
     manual: true,
+    coveredWarning: false,
   }
 }
 
 /**
  * O usuário escolheu a conta destino. Se a contraparte já existe nessa conta,
  * o par é confirmado com ela; com mais de uma, ele escolhe; sem nenhuma, o par
- * é criado como pendente.
+ * é criado como pendente. A contraparte pode estar a poucos dias (`nearby`):
+ * o outro banco lançou o mesmo Pix depois. Sem contraparte numa conta cujo
+ * extrato já cobre o dia, o par pendente vem com `coveredWarning`.
  */
 export function chooseDestination(t: RowTransferState | null | undefined, accountId: string): RowTransferState {
-  const candidates = t?.candidates ?? []
-  const inAccount = candidates.filter(c => c.kind !== 'row' && counterpartOf(c) === accountId)
+  const exact = (t?.candidates ?? []).filter(c => c.kind !== 'row' && counterpartOf(c) === accountId)
+  const near = exact.length ? [] : (t?.nearby ?? []).filter(c => c.kind === 'existing' && c.accountId === accountId)
+  const inAccount = exact.length ? exact : near
+  const candidates = near.length ? [...(t?.candidates ?? []), ...near] : (t?.candidates ?? [])
   const base: RowTransferState = {
     status: 'pending', action: null, candidates, destinationAccountId: accountId, alreadyRecorded: false, manual: true,
     holder: t?.holder ?? false,
+    ...contextOf(t),
   }
   if (inAccount.length === 1) return chooseCandidate(base, inAccount[0])
   if (inAccount.length > 1) return { ...base, status: 'ambiguous' }
-  return { ...base, action: { kind: 'createPair', counterpartAccountId: accountId } }
+  return {
+    ...base,
+    action: { kind: 'createPair', counterpartAccountId: accountId },
+    ...(t?.coveredAccountIds?.includes(accountId) ? { coveredWarning: true } : {}),
+  }
 }
 
 /** Ação enviada ao servidor; ambíguo sem escolha vai como income/expense comum. Sem destino nunca grava. */
@@ -169,7 +204,7 @@ export interface CheckableRow {
 
 /** `checked` da linha depois que a detecção (não o usuário) define o estado. */
 export function checkedAfterDetection(row: CheckableRow, t: RowTransferState | null): boolean {
-  if (isAbsorbed(t) || needsDestination(t)) return false
+  if (isAbsorbed(t) || needsDestination(t) || t?.coveredWarning) return false
   return row.checked
 }
 
@@ -187,6 +222,7 @@ export function checkedAfterTransferEdit(
   next: RowTransferState,
 ): boolean {
   if (isAbsorbed(next) || needsDestination(next)) return false
+  if (next.status !== 'none' && next.coveredWarning) return false
   if (next.status !== 'none' && next.destinationAccountId) return true
   if (isAbsorbed(prev)) return true
   if (needsDestination(prev)) return !row.duplicate && !row.warning
