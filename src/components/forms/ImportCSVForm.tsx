@@ -3,10 +3,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { toast } from 'sonner'
 import {
-  Upload, X, Loader2, AlertTriangle, FileSpreadsheet, FileText, File, ArrowLeftRight, Repeat,
+  Upload, X, Loader2, AlertTriangle, FileSpreadsheet, FileText, File, ArrowLeftRight, Repeat, Lock,
 } from 'lucide-react'
 import { importTransactions, findImportDuplicates, findKnownBankTransactionIds, type CSVRow, type DuplicateMatch } from '@/lib/actions/transactions'
 import { parsePDFAction, type ParsedRow } from '@/lib/actions/import'
+import { decryptXlsxAction } from '@/lib/actions/xlsx-decrypt'
 import { analyzeImportTransfers, getAccountHolder } from '@/lib/actions/transfers'
 import {
   chooseDestination, chooseCandidate, clearTransfer, importActionOf,
@@ -36,6 +37,7 @@ import { detectSantanderCsv, parseSantanderCsv } from '@/lib/import/profiles/san
 import { detectBtgCardCsv, parseBtgCardCsv, btgCardPurchasesTotal } from '@/lib/import/profiles/btg-cartao'
 import { detectNectonWorkbook, parseNectonWorkbook, type Workbook } from '@/lib/import/profiles/necton'
 import { MERCADOPAGO_ID_PREFIX, MERCADOPAGO_PROFILE_NAME } from '@/lib/import/profiles/mercadopago'
+import { CLEAR_ID_PREFIX, CLEAR_PROFILE_NAME } from '@/lib/import/profiles/clear'
 import { collectBankIds, dropKnownBankIds } from '@/lib/import/known-ids'
 import { withOccurrenceSalts } from '@/lib/import/occurrence-salt'
 import { NECTON_ID_PREFIX, type StatementPosition } from '@/lib/import/profiles/necton'
@@ -85,7 +87,7 @@ interface ImportResult {
 }
 
 type FileFormat = 'csv' | 'xlsx' | 'ofx' | 'pdf'
-type Step = 'idle' | 'parsing' | 'mapping' | 'preview' | 'done'
+type Step = 'idle' | 'parsing' | 'password' | 'mapping' | 'preview' | 'done'
 
 interface ImportCSVFormProps {
   accounts: Account[]
@@ -278,6 +280,10 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   const [profileName, setProfileName] = useState<string | null>(null)
   /** Conferência da fatura do cartão BTG: soma das compras × total informado. */
   const [invoiceCheck, setInvoiceCheck] = useState<{ total: number; sum: number } | null>(null)
+  /** Planilha protegida por senha (fatura BTG) esperando a senha do usuário. */
+  const [lockedFile, setLockedFile] = useState<File | null>(null)
+  const [xlsxPassword, setXlsxPassword] = useState('')
+  const [passwordError, setPasswordError] = useState<string | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
   const [allCategories, setAllCategories] = useState<Category[]>(initialCategories)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -357,7 +363,36 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
+    setLockedFile(null); setXlsxPassword(''); setPasswordError(null)
+    await processFile(file)
+  }
 
+  /** Senha digitada para a planilha protegida: lê o arquivo de novo, decifrado. */
+  async function submitXlsxPassword() {
+    if (!lockedFile || !xlsxPassword) return
+    await processFile(lockedFile, xlsxPassword)
+  }
+
+  function cancelXlsxPassword() {
+    setLockedFile(null); setXlsxPassword(''); setPasswordError(null)
+    setStep('idle'); setFormat(null); setFileName('')
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  /** Fatura do cartão BTG (CSV, ou a planilha convertida em CSV com ";"). */
+  async function showBtgCardInvoice(text: string) {
+    const rows = parseBtgCardCsv(text)
+    if (!rows.length) { setParseError('Nenhum lançamento encontrado na fatura do cartão BTG.'); setStep('idle'); return }
+    setProfileName('Fatura cartão BTG')
+    const total = btgCardPurchasesTotal(text)
+    if (total !== null) {
+      const sum = Math.round(rows.filter(r => !r.error && r.amount < 0).reduce((a, r) => a - r.amount, 0) * 100) / 100
+      setInvoiceCheck({ total, sum })
+    }
+    await showPreview(rows)
+  }
+
+  async function processFile(file: File, password?: string) {
     const fmt = detectFormat(file.name)
     if (!fmt) {
       setParseError('Formato não suportado. Use CSV, XLSX, OFX/QFX ou PDF.')
@@ -399,15 +434,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           return
         }
         if (detectBtgCardCsv(text)) {
-          const rows = parseBtgCardCsv(text)
-          if (!rows.length) { setParseError('Nenhum lançamento encontrado na fatura do cartão BTG.'); setStep('idle'); return }
-          setProfileName('Fatura cartão BTG')
-          const total = btgCardPurchasesTotal(text)
-          if (total !== null) {
-            const sum = Math.round(rows.filter(r => !r.error && r.amount < 0).reduce((a, r) => a - r.amount, 0) * 100) / 100
-            setInvoiceCheck({ total, sum })
-          }
-          await showPreview(rows)
+          await showBtgCardInvoice(text)
           return
         }
         const { headers, rawRows: raw } = csvToRaw(text)
@@ -430,11 +457,30 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       }
 
       else if (fmt === 'xlsx') {
-        const buffer = await file.arrayBuffer()
+        let buffer: ArrayBuffer | Uint8Array = await file.arrayBuffer()
         const XLSX = await import('xlsx')
+        // Planilha com senha (a fatura do cartão BTG vem protegida com o CPF):
+        // o servidor decifra com a senha digitada, que não é guardada.
+        if (password) {
+          const fd = new FormData()
+          fd.append('file', file)
+          fd.append('password', password)
+          const res = await decryptXlsxAction(fd)
+          if (!res.ok) { setPasswordError(res.error); setStep('password'); return }
+          buffer = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0))
+          setLockedFile(null); setXlsxPassword(''); setPasswordError(null)
+        }
         // Necton / BTG investimentos: várias abas, movimentação na "Conta Corrente".
         // Lida com raw: true para receber datas como número de série (sem fuso).
-        const wbRaw = XLSX.read(buffer, { type: 'array' })
+        let wbRaw: ReturnType<typeof XLSX.read>
+        try {
+          wbRaw = XLSX.read(buffer, { type: 'array' })
+        } catch (err) {
+          if (err instanceof Error && /password|encrypt/i.test(err.message)) {
+            setLockedFile(file); setPasswordError(null); setStep('password'); return
+          }
+          throw err
+        }
         const sheets: Workbook = Object.fromEntries(wbRaw.SheetNames.map(n => [
           n, XLSX.utils.sheet_to_json<unknown[]>(wbRaw.Sheets[n], { header: 1, raw: true, defval: '' }),
         ]))
@@ -444,6 +490,15 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           setProfileName('Necton (conta investimento)')
           runBalanceCheck(rows)
           await showPreview(rows)
+          return
+        }
+        // Fatura do cartão BTG em .xlsx: mesmo layout do CSV, só que com
+        // números e datas de verdade. Convertida em CSV com o texto formatado
+        // ("24/09", "32.99") e lida pelo mesmo perfil.
+        const firstSheet = wbRaw.Sheets[wbRaw.SheetNames[0]]
+        const sheetCsv = firstSheet ? XLSX.utils.sheet_to_csv(firstSheet, { FS: ';' }) : ''
+        if (detectBtgCardCsv(sheetCsv)) {
+          await showBtgCardInvoice(sheetCsv)
           return
         }
 
@@ -499,6 +554,9 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         }
         if (rawParsed.some(r => r.bankTransactionId?.startsWith(MERCADOPAGO_ID_PREFIX))) {
           setProfileName(MERCADOPAGO_PROFILE_NAME)
+        }
+        if (rawParsed.some(r => r.bankTransactionId?.startsWith(CLEAR_ID_PREFIX))) {
+          setProfileName(CLEAR_PROFILE_NAME)
         }
         if (rawParsed.some(r => typeof r.balance === 'number')) runBalanceCheck(rawParsed)
         if (rawParsed.some(r => r.bankTransactionId?.startsWith(NECTON_ID_PREFIX))) {
@@ -782,6 +840,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
 
   function reset() {
     setStep('idle'); setFormat(null); setFileName(''); setParseError(null)
+    setLockedFile(null); setXlsxPassword(''); setPasswordError(null)
     setEditableRows([]); setRawHeaders([]); setRawRows([]); setResult(null)
     setAutoSkippedCount(0)
     setBalanceCheck(null)
@@ -928,6 +987,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
               {profileName ?? format?.toUpperCase()}
               {step === 'preview' && ` · ${checkedRows.length} selecionadas${errorRows.length > 0 ? `, ${errorRows.length} com erro` : ''}`}
               {step === 'mapping' && ' · mapeamento necessário'}
+              {step === 'password' && ' · protegida por senha'}
             </p>
             <button onClick={reset} className="p-1 text-gray-400 hover:text-gray-600 rounded shrink-0 ml-auto" title="Remover arquivo">
               <X className="w-4 h-4" />
@@ -936,6 +996,47 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         )}
 
         <input ref={fileRef} type="file" accept=".csv,.txt,.xlsx,.xls,.ofx,.qfx,.pdf" className="hidden" onChange={handleFile} />
+
+        {/* Planilha protegida (fatura do cartão BTG vem com a senha do CPF).
+            A senha só serve para abrir este arquivo: não é guardada. */}
+        {step === 'password' && lockedFile && (
+          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 space-y-2">
+            <div className="flex items-start gap-2">
+              <Lock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+              <div className="text-sm text-amber-800">
+                <p className="font-medium">Esta planilha está protegida por senha.</p>
+                <p className="text-xs text-amber-700 mt-0.5">
+                  Digite a senha do arquivo para abrir (na fatura do cartão BTG, costuma ser o CPF do titular, só números).
+                  A senha é usada só para abrir este arquivo e não fica salva.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                autoFocus
+                autoComplete="off"
+                value={xlsxPassword}
+                onChange={e => { setXlsxPassword(e.target.value); setPasswordError(null) }}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitXlsxPassword() } }}
+                placeholder="Senha da planilha"
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="button"
+                onClick={submitXlsxPassword}
+                disabled={!xlsxPassword}
+                className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Abrir
+              </button>
+              <button type="button" onClick={cancelXlsxPassword} className="px-3 py-2 rounded-lg text-sm text-gray-600 hover:bg-gray-100">
+                Cancelar
+              </button>
+            </div>
+            {passwordError && <p className="text-xs text-red-600">{passwordError}</p>}
+          </div>
+        )}
 
         {parseError && (
           <div className="mt-2 flex items-start gap-2 bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">

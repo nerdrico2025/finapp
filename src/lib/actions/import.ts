@@ -3,6 +3,7 @@
 import { extractPdfText } from '@/lib/import/pdf-text'
 import { detectMercadoPagoPdf, parseMercadoPagoPdf } from '@/lib/import/profiles/mercadopago'
 import { detectNectonPdf, parseNectonPdf } from '@/lib/import/profiles/necton'
+import { detectClearPdf, parseClearPdf } from '@/lib/import/profiles/clear'
 
 export interface ParsedRow {
   date: string
@@ -158,6 +159,7 @@ export async function parsePDFAction(formData: FormData): Promise<ParsedRow[]> {
   // Perfis reconhecidos pelo layout; os demais vão para a heurística genérica.
   if (detectMercadoPagoPdf(text)) return parseMercadoPagoPdf(text)
   if (detectNectonPdf(text)) return parseNectonPdf(text)
+  if (detectClearPdf(text)) return parseClearPdf(text)
 
   return extractTransactions(text)
 }

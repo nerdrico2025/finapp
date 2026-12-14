@@ -1,0 +1,37 @@
+13/12/2026 21:53:19 Conta Digital Clear | Extrato
+Conta Digital Extrato
+Data da consulta: 13/12/2026 21:53:19
+FULANO DE TAL SILVA Banco XP S.A | Agência: 0001 | Conta: 12345678
+Documento: 000.000.000-00 De: 01/10/2026 Até: 13/12/2026
+Saldo disponível no final do período filtrado: R$ 0,00
+Data Descrição Valor Saldo
+27/10/26 às 07:28:47 Pix enviado para Fulano de Tal Silva -R$ 106,97 R$ 0,00
+26/10/26 às 08:14:17 TED recebida de FULANO DE TAL SILVA R$ 106,97 R$ 106,97
+14/10/26 às 08:19:48 Pix enviado para Fulano de Tal Silva -R$ 4.300,00 R$ 0,00
+14/10/26 às 08:19:00 TED recebida de FULANO DE TAL SILVA R$ 4.300,00 R$ 4.300,00
+13/10/26 às 07:10:49 Transferência enviada para conta investimento -R$ 2.000,00 R$ 0,00
+10/10/26 às 13:21:24 Pix recebido de Fulano de Tal Silva R$ 2.000,00 R$ 2.000,00
+08/10/26 às 08:24:59 Pix enviado para Fulano de Tal Silva -R$ 677,38 R$ 0,00
+08/10/26 às 08:16:03 TED recebida de FULANO DE TAL SILVA R$ 677,38 R$ 677,38
+Extrato simples para conferência, sujeito a atualizações.
+Importante: Estas informações são confidencias e destinadas exclusivamente a indivíduo(s) e propósitos específicos, sendo protegidas por lei. O sistema utiliza diversas fontes de consulta e as
+informações são atualizadas em diferentes momentos, de modo que o extrato poderá sofrer alterações a qualquer momento e/ou apresentar alguma informação desatualizada. A manutenção
+da conta Clear, seus produtos e serviços relacionados obedecerão às regras previstas em contrato podendo ser suspenso ou cancelado a qualquer tempo, sem necessidade de prévia
+concordância. Este material possui caráter meramente informativo e resumido, não sendo uma recomendação e/ou garantia da contratação de serviços, a qual ficará sujeita às análises de
+elegibilidade da Clear e será complementado por demais informações do Aplicativo. Em caso de conflito entre este material e o contrato, o último prevalecerá. Caso exista alguma dúvida sobre
+os lançamentos, favor acessar o nosso site: www.clear.com.br, ou ligar para os números 4003-6245 (capitais e regiões metropolitanas) e/ou 0800 887 9107 (demais localidades). Para
+reclamações, contate nossa Ouvidoria no telefone n° 0800 722 3730 Para acesso ao SAC, ligar para: 0800-774-0404.
+CLEAR CTVM S/A
+Avenida Ataulfo de Paiva, 153 | Sala 201
+Rio de Janeiro | RJ
+CEP: 22440-032
+CNPJ: 15.107.963/0001-66
+Atendimento ao Cliente: 11 4003-6245
+(capitais e regiões metropolitanas) e 0800
+887 9107 (demais regiões).
+Ouvidoria: 0800 722 3730
+www.clear.com.br
+corretora.clear.com.br/atendimento
+
+-- 1 of 1 --
+
