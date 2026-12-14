@@ -19,6 +19,7 @@ import {
   planUnlinkPending,
   TRANSFER_DATE_TOLERANCE_DAYS,
   ABSORPTION_DATE_TOLERANCE_DAYS,
+  STATEMENT_COVERAGE_WINDOW_DAYS,
   type DetectionAccount,
   type TransferDetection,
 } from '@/lib/import/transfer-detection'
@@ -106,8 +107,10 @@ export async function analyzeImportTransfers(
   if (dates.length === 0) return empty
 
   // Janela da maior tolerância: a absorção de perna pendente aceita datas
-  // mais distantes que o Sinal A (que filtra a tolerância dele no motor).
-  const windowDays = Math.max(TRANSFER_DATE_TOLERANCE_DAYS, ABSORPTION_DATE_TOLERANCE_DAYS)
+  // mais distantes que o Sinal A (que filtra a tolerância dele no motor). A
+  // cobertura do extrato das outras contas (statementCoverage) olha mais
+  // longe: precisa de lançamentos antes e depois do dia.
+  const windowDays = Math.max(TRANSFER_DATE_TOLERANCE_DAYS, ABSORPTION_DATE_TOLERANCE_DAYS, STATEMENT_COVERAGE_WINDOW_DAYS)
   const [accounts, existing] = await Promise.all([
     loadAccounts(supabase, userId, entityId),
     fetchTransactions(supabase, userId, entityId, q => q

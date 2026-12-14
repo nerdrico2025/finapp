@@ -3,7 +3,6 @@ import {
   planAbsorb,
   planConvert,
   planCreatePair,
-  sameMovement,
   withinAbsorptionWindow,
   type DetectionExisting,
   type PlannedOp,
@@ -183,7 +182,9 @@ export async function applyImportTransfer(
       e.type === (isOutflow ? 'income' : 'expense') &&
       !e.transfer_pair_id && !e.is_mirror &&
       e.account_id !== row.accountId &&
-      sameMovement(row.date, row.amount, e.date, Number(e.amount)) &&
+      // O usuário pode escolher um lançamento a poucos dias (TransferDetection.nearby):
+      // o mesmo Pix lançado pelo outro banco depois.
+      withinAbsorptionWindow(row.date, row.amount, e.date, Number(e.amount)) &&
       await accountInEntity(supabase, userId, entityId, e.account_id) // conta da contraparte ativa
     if (!ok) return { result: 'skipped', error: null, reason: 'counterpart_unavailable' }
     return outcome(await executeTransferOps(

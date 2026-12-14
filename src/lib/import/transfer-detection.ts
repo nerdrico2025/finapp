@@ -29,6 +29,9 @@ export const TRANSFER_DATE_TOLERANCE_DAYS = 0
 /** Diferença máxima de data para absorver uma perna pendente (só absorção). */
 export const ABSORPTION_DATE_TOLERANCE_DAYS = 3
 
+/** Até quantos dias antes/depois procurar lançamentos de extrato das outras contas (statementCoverage). */
+export const STATEMENT_COVERAGE_WINDOW_DAYS = 10
+
 export type TransferDetectionStatus = 'matched' | 'suggested' | 'pending' | 'ambiguous' | 'none'
 
 // ─── Inputs ───────────────────────────────────────────────────────────────────
@@ -99,6 +102,19 @@ export interface TransferDetection {
    * distância — não absorve (aviso "vários pares pendentes possíveis").
    */
   pendingTie?: boolean
+  /**
+   * Receitas/despesas fora de par em outras contas, direção oposta e mesmo
+   * valor, a até ABSORPTION_DATE_TOLERANCE_DAYS. Não viram sugestão sozinhas
+   * (o Sinal A exige a mesma data); servem quando o usuário escolhe a outra
+   * conta: o mesmo Pix pode ter sido lançado dias depois pelo outro banco.
+   */
+  nearby?: TransferCandidate[]
+  /**
+   * Outras contas cujo extrato já importado cobre a data da linha (há
+   * lançamentos do extrato antes e depois dela). Criar uma perna pendente
+   * numa delas costuma duplicar dinheiro que o extrato dela já tem.
+   */
+  coveredAccountIds?: string[]
 }
 
 const NONE: TransferDetection = {
@@ -394,7 +410,47 @@ export function detectTransfers(
     for (const i of losers) result[i] = detectRow(rows[i], i, excluded)
   }
 
-  return resolveConflicts(result)
+  return resolveConflicts(result).map((d, i) => withStatementContext(d, rows[i], accountIds, existing))
+}
+
+/** Acrescenta `nearby` e `coveredAccountIds` (ver TransferDetection). */
+function withStatementContext(
+  d: TransferDetection,
+  row: DetectionRow,
+  accountIds: ReadonlySet<string>,
+  existing: DetectionExisting[],
+): TransferDetection {
+  if (!row.date || !Number.isFinite(row.amount) || row.amount === 0) return d
+  const wantedType = row.amount < 0 ? 'income' : 'expense'
+  const nearby: TransferCandidate[] = existing
+    .filter(e =>
+      e.type === wantedType && !e.transferPairId && !e.isMirror &&
+      e.accountId !== row.accountId && accountIds.has(e.accountId) &&
+      withinAbsorptionWindow(row.date, row.amount, e.date, e.amount))
+    .sort((a, b) => dayDiff(row.date, a.date) - dayDiff(row.date, b.date))
+    .map(e => ({ kind: 'existing', id: e.id, accountId: e.accountId, date: e.date, amount: e.amount, description: e.description }))
+  const coveredAccountIds = statementCoverage(existing, row.accountId, row.date)
+  return {
+    ...d,
+    ...(nearby.length ? { nearby } : {}),
+    ...(coveredAccountIds.length ? { coveredAccountIds } : {}),
+  }
+}
+
+/**
+ * Contas (exceto `ownAccountId`) com lançamentos vindos de extrato (hash ou ID
+ * do banco) em `date` ou antes E em `date` ou depois — o extrato delas cobre
+ * o dia. Depende da janela de transações carregada pelo chamador.
+ */
+export function statementCoverage(existing: DetectionExisting[], ownAccountId: string, date: string): string[] {
+  const before = new Set<string>()
+  const after = new Set<string>()
+  for (const e of existing) {
+    if (e.accountId === ownAccountId || (!e.importHash && !e.bankTransactionId)) continue
+    if (e.date <= date) before.add(e.accountId)
+    if (e.date >= date) after.add(e.accountId)
+  }
+  return Array.from(before).filter(id => after.has(id)).sort()
 }
 
 /**
