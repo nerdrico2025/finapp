@@ -42,6 +42,8 @@ import { collectBankIds, dropKnownBankIds } from '@/lib/import/known-ids'
 import { withOccurrenceSalts } from '@/lib/import/occurrence-salt'
 import { NECTON_ID_PREFIX, type StatementPosition } from '@/lib/import/profiles/necton'
 import { parseStatementPositionAction, saveInvestmentPosition } from '@/lib/actions/investment-positions'
+import { parseNectonOptionsWorkbook, type StatementOptions } from '@/lib/import/profiles/necton-options'
+import { parseStatementOptionsAction, previewStatementOptions, importStatementOptions, type OptionImportPreview, type OptionImportResult } from '@/lib/actions/option-import'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -263,6 +265,12 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   /** Posição da carteira lida do extrato (Necton PDF); gravada com a importação. */
   const [statementPosition, setStatementPosition] = useState<StatementPosition | null>(null)
   const positionRef = useRef<StatementPosition | null>(null)
+  /** Operações de opções lidas do extrato (Necton); montadas na tela Opções com a importação. */
+  const [statementOptions, setStatementOptions] = useState<StatementOptions | null>(null)
+  const optionsRef = useRef<StatementOptions | null>(null)
+  const [optionsPreview, setOptionsPreview] = useState<OptionImportPreview | null>(null)
+  const [importOptions, setImportOptions] = useState(true)
+  const importOptionsRef = useRef(true)
   const [importing, setImporting] = useState(false)
   const [suggestingAi, setSuggestingAi] = useState(false)
   /** Motivo curto quando a IA falhou nesta importação (faixa única na prévia). */
@@ -410,6 +418,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setProfileName(null)
     setInvoiceCheck(null)
     setStatementPosition(null); positionRef.current = null
+    clearOptions()
     setStep('parsing')
 
     try {
@@ -489,6 +498,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
           if (!rows.length) { setParseError('Nenhuma movimentação encontrada na aba Conta Corrente do extrato Necton.'); setStep('idle'); return }
           setProfileName('Necton (conta investimento)')
           runBalanceCheck(rows)
+          await loadOptions(parseNectonOptionsWorkbook(sheets))
           await showPreview(rows)
           return
         }
@@ -560,8 +570,12 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         }
         if (rawParsed.some(r => typeof r.balance === 'number')) runBalanceCheck(rawParsed)
         if (rawParsed.some(r => r.bankTransactionId?.startsWith(NECTON_ID_PREFIX))) {
-          const position = await parseStatementPositionAction(fd).catch(() => null)
+          const [position, options] = await Promise.all([
+            parseStatementPositionAction(fd).catch(() => null),
+            parseStatementOptionsAction(fd).catch(() => null),
+          ])
           setStatementPosition(position); positionRef.current = position
+          await loadOptions(options)
         }
         await showPreview(rawParsed)
       }
@@ -603,8 +617,10 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
 
     if (skippedKnown > 0 && !filteredParsed.length) {
       const savedPosition = await savePositionIfAny()
+      const savedOptions = await saveOptionsIfAny()
       setParseError(`Todas as ${skippedKnown} transações do arquivo já haviam sido importadas anteriormente (mesmo identificador do banco).`
-        + (savedPosition ? ` A posição da carteira em ${formatDate(savedPosition.referenceDate)} (${formatCurrency(savedPosition.total)}) foi salva no patrimônio.` : ''))
+        + (savedPosition ? ` A posição da carteira em ${formatDate(savedPosition.referenceDate)} (${formatCurrency(savedPosition.total)}) foi salva no patrimônio.` : '')
+        + (savedOptions ? ` ${optionsSummary(savedOptions)}` : ''))
       setStep('idle'); return
     }
 
@@ -630,6 +646,43 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       return null
     }
     return position
+  }
+
+  function clearOptions() {
+    setStatementOptions(null); optionsRef.current = null
+    setOptionsPreview(null)
+    setImportOptions(true); importOptionsRef.current = true
+  }
+
+  /** Guarda as opções lidas do extrato e consulta quantas são novas. */
+  async function loadOptions(options: StatementOptions | null) {
+    if (!options || (!options.moves.length && !options.positions.length)) return
+    setStatementOptions(options); optionsRef.current = options
+    const preview = await previewStatementOptions(options).catch(() => null)
+    setOptionsPreview(preview)
+  }
+
+  /** Monta as operações de opções do extrato na tela Opções. */
+  async function saveOptionsIfAny(): Promise<OptionImportResult | null> {
+    const options = optionsRef.current
+    if (!options || !importOptionsRef.current) return null
+    const res = await importStatementOptions(selectedAccount || null, options).catch(() => null)
+    if (res?.tableMissing) {
+      toast.error('Para importar as opções do extrato, rode a migração 20261220001_option_statement_moves.sql no Supabase.')
+      return null
+    }
+    if (!res || res.error) {
+      toast.error(`Não consegui importar as opções${res?.error ? `: ${res.error}` : ''}.`)
+      return null
+    }
+    for (const w of res.warnings.slice(0, 3)) toast.warning(w)
+    return res
+  }
+
+  function optionsSummary(res: OptionImportResult): string {
+    const parts = [`Opções: ${res.newMoves} ${res.newMoves === 1 ? 'linha nova' : 'linhas novas'} do extrato; ${res.series} ${res.series === 1 ? 'série atualizada' : 'séries atualizadas'} na tela Opções (${res.openTrades} em aberto, ${res.closedTrades} encerradas).`]
+    if (res.replacedManual > 0) parts.push(`${res.replacedManual} ${res.replacedManual === 1 ? 'operação cadastrada à mão foi substituída' : 'operações cadastradas à mão foram substituídas'} pelas do extrato.`)
+    return parts.join(' ')
   }
 
   async function runAiSuggestions(rows: EditableRow[]) {
@@ -809,15 +862,17 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     // Extrato que só traz linhas já importadas (ou nenhuma marcada): grava só a carteira.
     if (valid.length === 0) {
       const saved = await savePositionIfAny()
+      const savedOptions = await saveOptionsIfAny()
       setImporting(false)
-      if (saved) {
-        toast.success(`Carteira em ${formatDate(saved.referenceDate)} (${formatCurrency(saved.total)}) salva no patrimônio.`)
-        onSuccess()
-      }
+      if (saved) toast.success(`Carteira em ${formatDate(saved.referenceDate)} (${formatCurrency(saved.total)}) salva no patrimônio.`)
+      if (savedOptions) toast.success(optionsSummary(savedOptions))
+      if (saved || savedOptions) onSuccess()
       return
     }
     const res = await importTransactions(valid)
     await savePositionIfAny()
+    const savedOptions = await saveOptionsIfAny()
+    if (savedOptions) toast.success(optionsSummary(savedOptions))
 
     // Learn rules for confirmed rows that have a category — mas não a partir
     // de sugestões de baixa confiança que o usuário não revisou/confirmou:
@@ -848,6 +903,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setProfileName(null)
     setInvoiceCheck(null)
     setStatementPosition(null); positionRef.current = null
+    clearOptions()
     setAiUnavailable(null)
     if (fileRef.current) fileRef.current.value = ''
   }
@@ -1211,6 +1267,31 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
               {' '}({statementPosition.breakdown.map(b => `${b.label} ${formatCurrency(b.amount)}`).join(' · ')}).
               {' '}Fica salva junto com a importação e entra no patrimônio, fora do saldo da conta.
             </p>
+          )}
+
+          {statementOptions && (
+            <label className="mb-3 flex items-start gap-2 rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-900">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={importOptions}
+                onChange={e => { setImportOptions(e.target.checked); importOptionsRef.current = e.target.checked }}
+              />
+              <span>
+                <strong>Opções:</strong> {statementOptions.moves.length} {statementOptions.moves.length === 1 ? 'operação' : 'operações'} no extrato
+                {optionsPreview && !optionsPreview.tableMissing && statementOptions.moves.length > 0 && (
+                  <> ({optionsPreview.newMoves} {optionsPreview.newMoves === 1 ? 'nova' : 'novas'}, {optionsPreview.knownMoves} já {optionsPreview.knownMoves === 1 ? 'importada' : 'importadas'})</>
+                )}
+                {statementOptions.positions.length > 0 && <>, {statementOptions.positions.length} em aberto no fim do período</>}.
+                {' '}Ao importar, a tela Opções é atualizada: compras e vendas da mesma série são casadas na ordem e o lucro ou prejuízo de cada uma é calculado.
+                {optionsPreview && optionsPreview.manualToReplace > 0 && (
+                  <> {optionsPreview.manualToReplace} {optionsPreview.manualToReplace === 1 ? 'operação cadastrada à mão nessas séries será substituída' : 'operações cadastradas à mão nessas séries serão substituídas'} pelas do extrato.</>
+                )}
+                {optionsPreview?.tableMissing && (
+                  <> <span className="text-amber-700">Falta rodar a migração 20261220001_option_statement_moves.sql no Supabase.</span></>
+                )}
+              </span>
+            </label>
           )}
 
           {balanceCheck && (balanceCheck.ok ? (
@@ -1638,15 +1719,17 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
         {step === 'preview' && (
           <button
             onClick={handleImport}
-            disabled={(checkedRows.length === 0 && absorbedCount === 0 && !statementPosition) || !selectedAccount || importing || unassignedCount > 0}
+            disabled={(checkedRows.length === 0 && absorbedCount === 0 && !statementPosition && !(statementOptions && importOptions)) || !selectedAccount || importing || unassignedCount > 0}
             className="flex-1 flex justify-center items-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-sm font-medium rounded-lg transition-colors"
           >
             {importing
               ? <><Loader2 className="w-4 h-4 animate-spin" /> Importando…</>
               : unassignedCount > 0
                 ? `Falta a outra conta de ${unassignedCount} ${unassignedCount > 1 ? 'transferências' : 'transferência'}`
-                : checkedRows.length === 0 && absorbedCount === 0 && statementPosition
-                  ? 'Salvar só a carteira'
+                : checkedRows.length === 0 && absorbedCount === 0 && (statementPosition || (statementOptions && importOptions))
+                  ? statementOptions && importOptions
+                    ? statementPosition ? 'Salvar carteira e opções' : 'Importar só as opções'
+                    : 'Salvar só a carteira'
                   : `Importar ${checkedRows.length} transações`
             }
           </button>

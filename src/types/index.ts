@@ -558,6 +558,8 @@ export interface Database {
           current_premium_updated_at: string | null
           google_event_id: string | null
           google_reminder_event_id: string | null
+          /** Operação montada do extrato da corretora (migração 20261220001); NULL = cadastrada à mão. */
+          import_key?: string | null
           created_at: string
           updated_at: string
         }
@@ -589,6 +591,7 @@ export interface Database {
           current_premium_updated_at?: string | null
           google_event_id?: string | null
           google_reminder_event_id?: string | null
+          import_key?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -618,6 +621,7 @@ export interface Database {
           current_premium_updated_at?: string | null
           google_event_id?: string | null
           google_reminder_event_id?: string | null
+          import_key?: string | null
           updated_at?: string
         }
         Relationships: never[]
