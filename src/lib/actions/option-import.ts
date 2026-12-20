@@ -274,6 +274,13 @@ export async function importStatementOptions(
     )
     result.warnings.push(...warnings)
     result.series++
+    // Ficou posição aberta que o extrato não mostra no fim do período: falta um
+    // extrato anterior (ex.: vendas de novembro de uma compra feita em outubro).
+    const lastMove = statementMoves[statementMoves.length - 1].trade_date
+    const fileHasSeries = options.moves.some(m => m.series === series)
+    if (fileHasSeries && !position && options.referenceDate && options.referenceDate >= lastMove && trades.some(t => t.status === 'open')) {
+      result.warnings.push(`${series}: o extrato tem movimentos sem a operação de abertura no app. Importe o extrato do mês anterior para fechar essa série.`)
+    }
 
     // O que o usuário preencheu nas linhas antigas continua (notas, alvo, stop, preço no exercício...).
     const previous = new Map<string, ExistingTrade>()

@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { toast } from 'sonner'
 import {
-  Upload, X, Loader2, AlertTriangle, FileSpreadsheet, FileText, File, ArrowLeftRight, Repeat, Lock,
+  Upload, X, Loader2, AlertTriangle, CheckCircle2, FileSpreadsheet, FileText, File, ArrowLeftRight, Repeat, Lock,
 } from 'lucide-react'
 import { importTransactions, findImportDuplicates, findKnownBankTransactionIds, type CSVRow, type DuplicateMatch } from '@/lib/actions/transactions'
 import { parsePDFAction, type ParsedRow } from '@/lib/actions/import'
@@ -256,6 +256,8 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   const [format, setFormat] = useState<FileFormat | null>(null)
   const [fileName, setFileName] = useState('')
   const [parseError, setParseError] = useState<string | null>(null)
+  /** Resultado sem prévia (extrato já importado, mas carteira/opções salvas): verde, não erro. */
+  const [notice, setNotice] = useState<string | null>(null)
   const [editableRows, setEditableRows] = useState<EditableRow[]>([])
   const [rawHeaders, setRawHeaders] = useState<string[]>([])
   const [rawRows, setRawRows] = useState<string[][]>([])
@@ -410,6 +412,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     setFileName(file.name)
     setFormat(fmt)
     setParseError(null)
+    setNotice(null)
     setEditableRows([])
     setResult(null)
     setAutoSkippedCount(0)
@@ -618,9 +621,14 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
     if (skippedKnown > 0 && !filteredParsed.length) {
       const savedPosition = await savePositionIfAny()
       const savedOptions = await saveOptionsIfAny()
-      setParseError(`Todas as ${skippedKnown} transações do arquivo já haviam sido importadas anteriormente (mesmo identificador do banco).`
-        + (savedPosition ? ` A posição da carteira em ${formatDate(savedPosition.referenceDate)} (${formatCurrency(savedPosition.total)}) foi salva no patrimônio.` : '')
-        + (savedOptions ? ` ${optionsSummary(savedOptions)}` : ''))
+      const known = `As ${skippedKnown} transações do arquivo já tinham sido importadas antes, nenhuma entrou de novo.`
+      if (savedPosition || savedOptions) {
+        setNotice(known
+          + (savedPosition ? ` A posição da carteira em ${formatDate(savedPosition.referenceDate)} (${formatCurrency(savedPosition.total)}) foi salva no patrimônio.` : '')
+          + (savedOptions ? ` ${optionsSummary(savedOptions)}` : ''))
+      } else {
+        setParseError(`Todas as ${skippedKnown} transações do arquivo já haviam sido importadas anteriormente (mesmo identificador do banco).`)
+      }
       setStep('idle'); return
     }
 
@@ -675,12 +683,12 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       toast.error(`Não consegui importar as opções${res?.error ? `: ${res.error}` : ''}.`)
       return null
     }
-    for (const w of res.warnings.slice(0, 3)) toast.warning(w)
     return res
   }
 
   function optionsSummary(res: OptionImportResult): string {
     const parts = [`Opções: ${res.newMoves} ${res.newMoves === 1 ? 'linha nova' : 'linhas novas'} do extrato; ${res.series} ${res.series === 1 ? 'série atualizada' : 'séries atualizadas'} na tela Opções (${res.openTrades} em aberto, ${res.closedTrades} encerradas).`]
+    if (res.warnings.length > 0) parts.push(res.warnings.join(' '))
     if (res.replacedManual > 0) parts.push(`${res.replacedManual} ${res.replacedManual === 1 ? 'operação cadastrada à mão foi substituída' : 'operações cadastradas à mão foram substituídas'} pelas do extrato.`)
     return parts.join(' ')
   }
@@ -894,7 +902,7 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
   }
 
   function reset() {
-    setStep('idle'); setFormat(null); setFileName(''); setParseError(null)
+    setStep('idle'); setFormat(null); setFileName(''); setParseError(null); setNotice(null)
     setLockedFile(null); setXlsxPassword(''); setPasswordError(null)
     setEditableRows([]); setRawHeaders([]); setRawRows([]); setResult(null)
     setAutoSkippedCount(0)
@@ -1091,6 +1099,13 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
               </button>
             </div>
             {passwordError && <p className="text-xs text-red-600">{passwordError}</p>}
+          </div>
+        )}
+
+        {notice && !parseError && (
+          <div className="mt-2 flex items-start gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <p className="text-xs text-emerald-800">{notice}</p>
           </div>
         )}
 
