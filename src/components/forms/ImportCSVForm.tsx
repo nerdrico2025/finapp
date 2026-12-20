@@ -683,12 +683,12 @@ export function ImportCSVForm({ accounts: initialAccounts, categories: initialCa
       toast.error(`Não consegui importar as opções${res?.error ? `: ${res.error}` : ''}.`)
       return null
     }
-    for (const w of res.warnings.slice(0, 3)) toast.warning(w)
     return res
   }
 
   function optionsSummary(res: OptionImportResult): string {
     const parts = [`Opções: ${res.newMoves} ${res.newMoves === 1 ? 'linha nova' : 'linhas novas'} do extrato; ${res.series} ${res.series === 1 ? 'série atualizada' : 'séries atualizadas'} na tela Opções (${res.openTrades} em aberto, ${res.closedTrades} encerradas).`]
+    if (res.warnings.length > 0) parts.push(res.warnings.join(' '))
     if (res.replacedManual > 0) parts.push(`${res.replacedManual} ${res.replacedManual === 1 ? 'operação cadastrada à mão foi substituída' : 'operações cadastradas à mão foram substituídas'} pelas do extrato.`)
     return parts.join(' ')
   }
